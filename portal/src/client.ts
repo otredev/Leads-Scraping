@@ -302,6 +302,25 @@ export const CLIENT_JS = `"use strict";
     if (e.data && e.data.type === "portal:refresh") poll();
   });
 })();
+(() => {
+  // Página del referido: botón "Copiar enlace" (sin JavaScript, el enlace se puede seleccionar a mano).
+  document.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.hidden = false;
+    btn.addEventListener("click", async () => {
+      const value = btn.getAttribute("data-copy") || "";
+      try {
+        await navigator.clipboard.writeText(value);
+      } catch {
+        const input = document.querySelector("[data-copy-src]");
+        if (input) { input.select(); document.execCommand("copy"); }
+      }
+      const label = btn.textContent;
+      btn.textContent = "¡Copiado!";
+      setTimeout(() => { btn.textContent = label; }, 1600);
+    });
+  });
+  document.querySelectorAll("[data-copy-src]").forEach((input) => input.addEventListener("focus", () => input.select()));
+})();
 `;
 
 /** Service worker: muestra los avisos push y abre el portal al pulsarlos. No guarda nada en caché. */

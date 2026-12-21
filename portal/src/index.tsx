@@ -11,6 +11,10 @@
  * Con portal.js, los mensajes se actualizan solos y el cliente puede activar avisos
  * push (los envía tu app con su clave VAPID; aquí solo se guardan las suscripciones).
  * - /legal/<página>      aviso legal, privacidad y cookies (con tus datos de Ajustes)
+ * - /ref/<token>          página privada de un referido (enlace, visitas, clientes y comisiones)
+ * - /r/<código>           enlace corto de un referido (lleva a tu web con ?ref=<código>)
+ * - /w/*                  formularios de tu web (contacto, solicitud de referido) y visitas de
+ *                         cada enlace; solo desde los orígenes de WEB_ORIGINS (CORS)
  * - /api/*                API privada para que tu app publique (Bearer PORTAL_SECRET)
  *
  * El portal no conoce tu CRM: solo guarda el último snapshot que publica tu app.
@@ -28,8 +32,15 @@ import { DocumentPage } from "./documents";
 import { LEGAL_PAGES, LegalPage, policyVersion, type LegalSlug } from "./legal";
 import { ConsentPage } from "./consent";
 import { MESSAGE_MAX_LENGTH, MESSAGES_PAGE, MessagesPage, messageMeta, type PortalMessage } from "./messages";
+import { ReferrerPage } from "./referrers";
+import type { ReferrerSnapshot, WebInbound } from "../../src/core/referrals";
 
-type Env = { DB: D1Database; PORTAL_SECRET: string };
+type Env = {
+  DB: D1Database;
+  PORTAL_SECRET: string;
+  /** Webs que pueden enviar formularios y visitas (separadas por comas; admite https://*.dominio.com). */
+  WEB_ORIGINS?: string;
+};
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -374,6 +385,146 @@ app.get("/p/:token/:projectId", (c) =>
   }),
 );
 
+// ── Referidos: página privada y enlace corto ──
+
+const REF_CODE = /^[A-Z0-9]{4,16}$/;
+
+async function loadReferrer(db: D1Database, code: string) {
+  if (!REF_CODE.test(code)) return undefined;
+  const row = await db.prepare("SELECT owner, snapshot FROM referrers WHERE code = ?").bind(code).first<{ owner: string; snapshot: string }>();
+  return row ? { owner: row.owner, snap: JSON.parse(row.snapshot) as ReferrerSnapshot } : undefined;
+}
+
+app.use("/ref/*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "private, no-store");
+});
+
+app.get("/ref/:token", async (c) => {
+  const token = c.req.param("token");
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return c.html(<NotFoundPage />, 404);
+  const row = await c.env.DB.prepare("SELECT code, snapshot FROM referrers WHERE token_hash = ?").bind(await sha256(token)).first<{ code: string; snapshot: string }>();
+  if (!row) return c.html(<NotFoundPage />, 404);
+  c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE referrers SET last_viewed_at = ?, views = views + 1 WHERE code = ?").bind(new Date().toISOString(), row.code).run());
+  const visits = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM referral_visits WHERE code = ?").bind(row.code).first<{ n: number }>();
+  return c.html(<ReferrerPage snap={JSON.parse(row.snapshot) as ReferrerSnapshot} visits={visits?.n ?? 0} />);
+});
+
+/** Enlace corto: /r/CODIGO → tu web con ?ref=CODIGO (la visita la cuenta tu web al cargar). */
+app.get("/r/:code", async (c) => {
+  const found = await loadReferrer(c.env.DB, c.req.param("code").toUpperCase());
+  if (!found || !/^https?:\/\//.test(found.snap.link)) return c.html(<NotFoundPage />, 404);
+  return c.redirect(found.snap.link, 302);
+});
+
+// ── Formularios y visitas desde tu web (/w/*) ──
+
+/** ¿Puede este origen enviar? WEB_ORIGINS="https://otredev.pages.dev,https://*.otredev.pages.dev" */
+function allowedOrigin(env: Env, origin: string | undefined) {
+  if (!origin) return false;
+  return (env.WEB_ORIGINS ?? "")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean)
+    .some((o) => {
+      if (o === origin) return true;
+      const m = o.match(/^(https?:\/\/)\*\.(.+)$/);
+      return !!m && origin.startsWith(m[1]) && origin.endsWith(`.${m[2]}`) && /^[a-z0-9-]+$/i.test(origin.slice(m[1].length, -(m[2].length + 1)));
+    });
+}
+
+app.use("/w/*", async (c, next) => {
+  const origin = c.req.header("origin");
+  const ok = allowedOrigin(c.env, origin);
+  if (c.req.method === "OPTIONS") {
+    if (!ok) return c.body(null, 403);
+    return c.body(null, 204, {
+      "Access-Control-Allow-Origin": origin!,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Max-Age": "86400",
+      Vary: "Origin",
+    });
+  }
+  if (!ok) return c.json({ error: "Origen no permitido" }, 403);
+  await next();
+  c.header("Access-Control-Allow-Origin", origin!);
+  c.header("Vary", "Origin");
+  c.header("Cache-Control", "no-store");
+});
+
+/** Cuerpo JSON (tu web lo manda como text/plain para evitar la petición previa de CORS). */
+async function readBody(c: Ctx): Promise<Record<string, unknown> | undefined> {
+  const raw = await c.req.text().catch(() => "");
+  if (raw.length > 16 * 1024) return undefined;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const field = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\r\n/g, "\n").trim().slice(0, max) || undefined : undefined);
+const oneLine = (v: unknown, max: number) => field(v, max)?.replace(/\s+/g, " ");
+
+/** Visita con un enlace de referido: una por visitante, código y día. */
+app.post("/w/visit", async (c) => {
+  const body = await readBody(c);
+  const code = typeof body?.ref === "string" ? body.ref.toUpperCase() : "";
+  const found = await loadReferrer(c.env.DB, code);
+  if (!found) return c.json({ ok: false }, 404);
+  const day = new Date().toISOString().slice(0, 10);
+  const visitor = await sha256(`${clientIp(c) ?? ""}|${clientUa(c) ?? ""}|${day}|${code}`);
+  await c.env.DB.prepare("INSERT OR IGNORE INTO referral_visits (code, visitor, day, created_at) VALUES (?, ?, ?, ?)")
+    .bind(code, visitor, day, new Date().toISOString())
+    .run();
+  return c.json({ ok: true });
+});
+
+/** Contacto (kind "contact") o solicitud para ser referido (kind "referrer"). */
+async function inbound(c: Ctx, kind: WebInbound["kind"]) {
+  const body = await readBody(c);
+  if (!body) return c.json({ error: "Datos no válidos" }, 400);
+  // Campo trampa: las personas no lo ven; los robots lo rellenan. Se responde "ok" sin guardar nada.
+  if (field(body.website, 200)) return c.json({ ok: true });
+  const name = oneLine(body.name, 120);
+  const email = oneLine(body.email, 200)?.toLowerCase();
+  const phone = oneLine(body.phone, 40);
+  if (!name || name.length < 2) return c.json({ error: "Escribe tu nombre" }, 400);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return c.json({ error: "Email no válido" }, 400);
+  if (phone && phone.replace(/\D/g, "").length < 7) return c.json({ error: "Teléfono no válido" }, 400);
+  if (!email && !phone) return c.json({ error: "Déjanos un email o un teléfono" }, 400);
+
+  const sender = await sha256(`web|${clientIp(c) ?? "?"}`);
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  const [mine, all] = await c.env.DB.batch([
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM web_inbound WHERE sender = ? AND created_at > ?").bind(sender, since),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM web_inbound WHERE created_at > ?").bind(since),
+  ]);
+  if (((mine.results[0] as { n: number }).n ?? 0) >= 10 || ((all.results[0] as { n: number }).n ?? 0) >= 200) return c.json({ error: "Demasiados envíos: inténtalo más tarde" }, 429);
+
+  const refCode = typeof body.ref === "string" ? body.ref.toUpperCase() : "";
+  const referrer = kind === "contact" ? await loadReferrer(c.env.DB, refCode) : undefined;
+  const data = {
+    name,
+    ...(email ? { email } : {}),
+    ...(phone ? { phone } : {}),
+    ...(oneLine(body.company, 120) ? { company: oneLine(body.company, 120) } : {}),
+    ...(oneLine(body.service, 80) ? { service: oneLine(body.service, 80) } : {}),
+    ...(field(body.message, 4000) ? { message: field(body.message, 4000) } : {}),
+    ...(oneLine(body.page, 300) ? { page: oneLine(body.page, 300) } : {}),
+    ...(typeof body.lang === "string" && /^[a-z]{2}$/.test(body.lang) ? { lang: body.lang } : {}),
+  };
+  await c.env.DB.prepare("INSERT INTO web_inbound (id, owner, kind, ref, data, sender, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), referrer?.owner ?? null, kind, referrer ? refCode : null, JSON.stringify(data), sender, new Date().toISOString())
+    .run();
+  return c.json({ ok: true });
+}
+
+app.post("/w/lead", (c) => inbound(c, "contact"));
+app.post("/w/apply", (c) => inbound(c, "referrer"));
+
 // ── API privada (tu app publica aquí) ──
 
 const api = new Hono<{ Bindings: Env }>();
@@ -398,9 +549,9 @@ api.use("*", async (c, next) => {
 });
 
 /** Tablas que crean las migraciones: si falta alguna, no se aplicaron (npm run db:migrate:remote). */
-const REQUIRED_TABLES = ["portals", "site", "acceptances", "consents", "messages", "message_seen", "push_subscriptions"];
+const REQUIRED_TABLES = ["portals", "site", "acceptances", "consents", "messages", "message_seen", "push_subscriptions", "referrers", "referral_visits", "web_inbound"];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 4;
+const PORTAL_BUILD = 5;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
@@ -558,6 +709,53 @@ api.delete("/portals/:clientId", async (c) => {
     c.env.DB.prepare("DELETE FROM push_subscriptions WHERE client_id = ?").bind(c.req.param("clientId")),
   ]);
   return c.body(null, 204);
+});
+
+// ── Referidos y formularios de tu web ──
+
+/** Publica la página de un referido: { tokenHash, owner, snapshot } */
+api.put("/referrers/:code", bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+  const code = c.req.param("code");
+  const body = await c.req.json<{ tokenHash?: string; owner?: string; snapshot?: ReferrerSnapshot }>().catch(() => undefined);
+  if (!REF_CODE.test(code)) return c.json({ error: "Código no válido" }, 400);
+  if (!body?.tokenHash || !/^[a-f0-9]{64}$/.test(body.tokenHash)) return c.json({ error: "tokenHash no válido" }, 400);
+  if (!body.owner || !/^[A-Za-z0-9-]{8,64}$/.test(body.owner)) return c.json({ error: "Cuenta no válida" }, 400);
+  if (!body.snapshot || body.snapshot.version !== 1 || body.snapshot.code !== code) return c.json({ error: "Datos no válidos" }, 400);
+  const prev = await c.env.DB.prepare("SELECT owner FROM referrers WHERE code = ?").bind(code).first<{ owner: string }>();
+  if (prev && prev.owner !== body.owner) return c.json({ error: "Ese código ya lo usa otra cuenta: cámbialo" }, 409);
+  const now = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO referrers (code, owner, token_hash, snapshot, published_at) VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT(code) DO UPDATE SET token_hash = ?3, snapshot = ?4, published_at = ?5`,
+  )
+    .bind(code, body.owner, body.tokenHash, JSON.stringify(body.snapshot), now)
+    .run();
+  return c.json({ ok: true, publishedAt: now });
+});
+
+/** Retira la página de un referido (?owner=<cuenta>). Las visitas se conservan. */
+api.delete("/referrers/:code", async (c) => {
+  await c.env.DB.prepare("DELETE FROM referrers WHERE code = ? AND owner = ?").bind(c.req.param("code"), c.req.query("owner") ?? "").run();
+  return c.body(null, 204);
+});
+
+/**
+ * Novedades de tu web para una cuenta: formularios con seq > after y visitas por código.
+ * ?owner=<cuenta>; con &default=1 también los que no son de ningún referido (y las solicitudes).
+ */
+api.get("/web", async (c) => {
+  const after = Number(c.req.query("after") ?? 0) || 0;
+  const owner = c.req.query("owner") ?? "";
+  const all = c.req.query("default") === "1" ? 1 : 0;
+  const [items, visits] = await c.env.DB.batch([
+    c.env.DB.prepare("SELECT seq, id, kind, ref, data, created_at FROM web_inbound WHERE seq > ?1 AND (owner = ?2 OR (?3 = 1 AND owner IS NULL)) ORDER BY seq LIMIT 500").bind(after, owner, all),
+    c.env.DB.prepare("SELECT v.code AS code, COUNT(*) AS n FROM referral_visits v JOIN referrers r ON r.code = v.code WHERE r.owner = ? GROUP BY v.code").bind(owner),
+  ]);
+  type Row = { seq: number; id: string; kind: WebInbound["kind"]; ref: string | null; data: string; created_at: string };
+  return c.json({
+    items: (items.results as Row[]).map((r) => ({ seq: r.seq, id: r.id, kind: r.kind, ...(r.ref ? { ref: r.ref } : {}), ...JSON.parse(r.data), createdAt: r.created_at })),
+    visits: Object.fromEntries((visits.results as { code: string; n: number }[]).map((v) => [v.code, v.n])),
+  });
 });
 
 app.route("/api", api);

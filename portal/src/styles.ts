@@ -289,6 +289,15 @@ body:has(.fab) .wrap { padding-bottom: 104px; }
 .legal-links a { text-decoration: none; }
 .legal-links a:hover, .legal-links a[aria-current] { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 
+/* ── Referidos ── */
+.linkbox { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); color: var(--fg); font: inherit; font-size: 14px; }
+.money.two { grid-template-columns: repeat(2, 1fr); }
+.refs { list-style: none; margin: 0; padding: 0; }
+.refs li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.refs li:first-child { border-top: 0; padding-top: 0; }
+.refs li > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.refs strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 @media (max-width: 520px) {
   h1 { font-size: 24px; }
   .top { padding: 14px 16px; margin-bottom: 18px; }

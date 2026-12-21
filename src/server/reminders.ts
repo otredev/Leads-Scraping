@@ -60,6 +60,12 @@ async function syncMessages() {
   await syncInbox({ force: true }).catch((err: Error) => console.error(`[portal] mensajes: ${err.message}`));
 }
 
+/** Contactos y solicitudes de referidos que llegan desde tu web. */
+async function syncWebForms() {
+  const { syncWeb } = await import("./referrals");
+  await syncWeb({ force: true }).catch((err: Error) => console.error(`[portal] web: ${err.message}`));
+}
+
 async function syncFromPortal() {
   const { syncAcceptances } = await import("./documents");
   await syncAcceptances({ force: true }).catch((err: Error) => console.error(`[portal] aceptaciones: ${err.message}`));
@@ -81,8 +87,14 @@ export function startReminders() {
     void forEachAccount(async () => {
       await checkDueTasks();
       await syncMessages();
-      // Cada 5 minutos, recoge las propuestas y contratos aceptados en el portal.
-      if (fifth) await syncFromPortal();
+      await syncWebForms();
+      // Cada 5 minutos, recoge las propuestas y contratos aceptados en el portal
+      // y actualiza las páginas de los referidos que hayan cambiado.
+      if (fifth) {
+        await syncFromPortal();
+        const { publishAllReferrers } = await import("./referrals");
+        await publishAllReferrers().catch((err: Error) => console.error(`[referidos] ${err.message}`));
+      }
     });
   }, INTERVAL_MS);
   // No impide que el proceso termine (p. ej. al parar el servidor).

@@ -43,6 +43,14 @@ export interface Client {
   leadId?: string;
   /** Canal por el que llegó (Google Maps, Referido…). Sin valor: "Google Maps" si viene de un lead. */
   channel?: string;
+  /** Referido que lo trajo (gana su % del primer proyecto del cliente). */
+  referrerId?: string;
+  /** % de comisión para este cliente (se fija al enlazarlo con el referido). */
+  referralPercent?: number;
+  /** Proyecto que genera la comisión del referido. Sin valor: el primer proyecto del cliente. */
+  referralProjectId?: string;
+  /** Desde cuándo está enlazado al referido. */
+  referredAt?: string;
   /** Sector o tipo de negocio (para Finanzas → segmentos). Sin valor: la categoría del lead. */
   category?: string;
   /** NIF / CIF para las facturas. */

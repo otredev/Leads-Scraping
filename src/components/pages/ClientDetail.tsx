@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Archive, ArchiveRestore, ArrowLeft, AtSign, ExternalLink, Globe, MapPin, MoreHorizontal, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, AtSign, ExternalLink, Globe, HandCoins, MapPin, MoreHorizontal, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
 import { OPEN_STATUSES, nextMilestone, projectProgress, statusLabel, type Client, type Project } from "@/core/clients";
 import { compareTasks } from "@/core/calendar";
 import { api, postJson, useData } from "../data/DataProvider";
@@ -146,6 +146,14 @@ export function ClientDetail() {
                 {client.address && (
                   <li className="flex items-center gap-1.5">
                     <MapPin className="size-3.5 text-muted" aria-hidden /> {client.address}
+                  </li>
+                )}
+                {client.referrerId && (
+                  <li className="flex items-center gap-1.5">
+                    <HandCoins className="size-3.5 text-muted" aria-hidden />
+                    <Link href={`/referidos?id=${client.referrerId}`} className="hover:underline">
+                      Referido · {client.referralPercent ?? "—"}% del primer proyecto
+                    </Link>
                   </li>
                 )}
                 {client.leadId && (

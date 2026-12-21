@@ -33,6 +33,7 @@ Busca negocios, guárdalos como leads, contáctalos por WhatsApp o email, organi
    - [Propuestas, contratos y facturas](#propuestas-contratos-y-facturas)
    - [Portal del cliente](#portal-del-cliente)
    - [Mensajes con clientes](#mensajes-con-clientes)
+   - [Referidos y formularios de tu web](#referidos-y-formularios-de-tu-web)
    - [Notificaciones push](#notificaciones-push)
    - [Ajustes, copias e instalación](#ajustes-copias-e-instalación)
 4. [Claude (MCP)](#4-claude-mcp)
@@ -264,6 +265,17 @@ Una web aparte en Cloudflare (gratis) donde cada cliente, con su **enlace privad
 - La app recoge los mensajes cada minuto (cada 20 s con Mensajes abierto) y avisa con notificación push. Hay una tarjeta Mensajes en la ficha de cada cliente.
 - Los mensajes viven en el portal (D1) con copia en la app (incluida en la copia de seguridad). Sin adjuntos; máximo 30 mensajes por hora por cliente.
 
+### Referidos y formularios de tu web
+
+Personas que te recomiendan clientes a cambio de un **% (10 por defecto) del primer proyecto** de cada cliente que traen: el proyecto por el que te contactó, a medida que lo paga y hasta su presupuesto. No cuentan proyectos posteriores, mantenimientos ni suscripciones.
+
+- En **Referidos** creas uno (nombre, contacto, % —10 por defecto— y código) o **apruebas las solicitudes** que llegan desde el formulario de tu web.
+- Cada referido tiene su **enlace** (`tuweb.com/?ref=CÓDIGO`) y una **página privada** en el portal (`/ref/<token>`) con sus visitas, contactos, clientes, comisión ganada, pagada y por cobrar, tus condiciones y los pagos que le hiciste. Solo ve el nombre de sus clientes y su comisión.
+- Un cliente queda enlazado al elegir **Referido por** en su ficha, o al convertir en cliente un contacto que llegó con el enlace. El % se fija en el cliente al enlazarlo. Cuenta su primer proyecto, o el que elijas en su ficha.
+- **Registrar pago** resta de lo pendiente y lo guarda como gasto de captación del canal *Referido* en Finanzas.
+- Tu web envía al portal el **formulario de contacto** (entra como lead con la etiqueta *Web*, y *Referido* si vino con enlace), las **solicitudes** y las **visitas** de cada enlace. La app lo recoge cada minuto y te avisa por push.
+- El portal solo acepta envíos de las webs de `WEB_ORIGINS` (`portal/wrangler.jsonc`), con límite por IP y campo trampa contra robots.
+
 ### Notificaciones push
 
 Actívalas en **Ajustes → Notificaciones push** en cada dispositivo. El servidor revisa las tareas cada minuto y avisa cuando vence una, aunque la app esté cerrada.
@@ -318,6 +330,7 @@ En **Ajustes → Claude (MCP)** tienes los comandos listos para copiar.
 | `get_finances` / `list_expenses` / `add_expense` | Rentabilidad por cliente, canal y segmento; registrar gastos |
 | `list_documents` / `get_document` / `create_document` | Propuestas, contratos y facturas; crear borradores (nunca envía ni emite) |
 | `list_messages` / `add_note` | Leer conversaciones con clientes y añadir notas internas (no responde por ti) |
+| `list_referrers` / `save_referrer` / `add_referrer_payout` | Referidos y sus comisiones; crear, aprobar o pausar; registrar una comisión pagada |
 | `draft_message` / `log_contact` | Rellenar una plantilla y registrar el contacto |
 | `otrelink_brief` / `set_lead_page` | Preparar la página del negocio en Otrelink |
 

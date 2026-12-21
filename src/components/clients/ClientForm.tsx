@@ -8,9 +8,16 @@ import { api, postJson } from "../data/DataProvider";
 import { LeadPicker, type LeadOption } from "../calendar/LeadPicker";
 import { Dialog, Field } from "./Dialog";
 
-type Draft = Pick<Client, "name" | "contactName" | "email" | "phone" | "website" | "address" | "notes" | "channel" | "category" | "taxId" | "legalName">;
+type Draft = Pick<Client, "name" | "contactName" | "email" | "phone" | "website" | "address" | "notes" | "channel" | "category" | "taxId" | "legalName" | "referrerId" | "referralProjectId">;
 
-const empty: Draft = { name: "", contactName: "", email: "", phone: "", website: "", address: "", notes: "", channel: "", category: "", taxId: "", legalName: "" };
+const empty: Draft = { name: "", contactName: "", email: "", phone: "", website: "", address: "", notes: "", channel: "", category: "", taxId: "", legalName: "", referrerId: "", referralProjectId: "" };
+
+interface ReferrerOption {
+  id: string;
+  name: string;
+  code: string;
+  percent: number;
+}
 
 /** Crear (a mano o desde un lead) o editar un cliente. */
 export function ClientForm({ client, onClose, onSaved }: { client?: Client; onClose(): void; onSaved(client: Client): void }) {
@@ -21,6 +28,18 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
   const [leads, setLeads] = useState<LeadOption[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [referrers, setReferrers] = useState<ReferrerOption[]>([]);
+  const [projects, setProjects] = useState<{ id: string; name: string; clientId: string; createdAt: string }[]>([]);
+
+  useEffect(() => {
+    api<ReferrerOption[]>("/api/referrals/options")
+      .then(setReferrers)
+      .catch(() => setReferrers([]));
+    if (client)
+      api<{ id: string; name: string; clientId: string; createdAt: string }[]>("/api/projects")
+        .then((list) => setProjects(list.filter((p) => p.clientId === client.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))))
+        .catch(() => setProjects([]));
+  }, [client]);
 
   useEffect(() => {
     if (editing) return;
@@ -29,7 +48,7 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
       .catch(() => setLeads([]));
   }, [editing]);
 
-  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -143,6 +162,39 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
                 ))}
               </datalist>
             </Field>
+            {(referrers.length > 0 || draft.referrerId) && (
+              <Field
+                label="Referido por"
+                className="sm:col-span-2"
+                hint={
+                  client?.referrerId && client.referrerId === draft.referrerId
+                    ? `Gana el ${client.referralPercent ?? "—"}% de su primer proyecto (no cuentan otros proyectos, mantenimientos ni suscripciones)`
+                    : "Gana su % del primer proyecto de este cliente (el proyecto por el que te contactó)"
+                }
+              >
+                <select className="input" value={draft.referrerId ?? ""} onChange={set("referrerId")}>
+                  <option value="">Nadie</option>
+                  {referrers.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} · {r.code} · {r.percent}%
+                    </option>
+                  ))}
+                  {draft.referrerId && !referrers.some((r) => r.id === draft.referrerId) && <option value={draft.referrerId}>Referido actual</option>}
+                </select>
+              </Field>
+            )}
+            {editing && draft.referrerId && projects.length > 1 && (
+              <Field label="Proyecto que genera la comisión" className="sm:col-span-2" hint="Por defecto, el primero que creaste para este cliente">
+                <select className="input" value={draft.referralProjectId ?? ""} onChange={set("referralProjectId")}>
+                  <option value="">Automático: {projects[0]?.name}</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Field label="Sector" hint="Para ver qué tipo de cliente es más rentable">
               <input className="input" value={draft.category ?? ""} onChange={set("category")} maxLength={80} placeholder="Clínica, restaurante…" />
             </Field>

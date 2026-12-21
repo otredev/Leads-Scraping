@@ -391,7 +391,7 @@ export function LeadDrawer({
 
         <footer className="mt-auto flex flex-col gap-3 border-t border-line px-5 py-4 text-xs text-muted">
           <span>
-            {lead.providerId === "csv" ? "Importado" : "Guardado"} el {new Date(lead.savedAt).toLocaleDateString("es")}
+            {lead.providerId === "csv" ? "Importado" : lead.providerId === "web" ? "Llegó desde tu web" : "Guardado"} el {new Date(lead.savedAt).toLocaleDateString("es")}
             {lead.updatedAt && lead.updatedAt.slice(0, 10) !== lead.savedAt.slice(0, 10)
               ? ` · actualizado el ${new Date(lead.updatedAt).toLocaleDateString("es")}`
               : ""}

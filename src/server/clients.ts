@@ -17,6 +17,7 @@ import { defaultCountry } from "./config";
 import { getStore } from "./registry";
 import { disablePortal, schedulePublish } from "./portal";
 import { detachExpenses } from "./finance";
+import { linkClient, referrerFor, scheduleReferrers } from "./referrals";
 
 const bad = (m: string) => Object.assign(new Error(m), { status: 400 });
 const notFound = (m: string) => Object.assign(new Error(m), { status: 404 });
@@ -113,16 +114,20 @@ export async function createClient(raw: unknown): Promise<{ client: Client; exis
       website: lead.website,
       address: lead.address,
       ...(lead.category ? { category: lead.category } : {}),
+      ...(lead.providerId === "web" ? { channel: "Web", ...(typeof lead.extra?.contactName === "string" ? { contactName: lead.extra.contactName } : {}) } : {}),
       leadId: lead.id,
       createdAt: t,
       updatedAt: t,
     };
-    await store.putClient(client);
+    const fromRef = lead.referrerId ? await store.getReferrer(lead.referrerId) : undefined;
+    const linked = fromRef ? linkClient(client, await referrerFor(fromRef.id)) : client;
+    await store.putClient(linked);
+    if (fromRef) scheduleReferrers();
     // El lead pasa a la última etapa (normalmente "Clientes").
     const settings = await store.getSettings();
     const last = settings.stages.at(-1);
     if (last && lead.stage !== last.id) await store.updateLeads([lead.id], { stage: last.id });
-    return { client, existed: false };
+    return { client: linked, existed: false };
   }
 
   const name = str(r.name);
@@ -145,8 +150,11 @@ export async function createClient(raw: unknown): Promise<{ client: Client; exis
     } as Client,
     str(r.phone, 40),
   );
-  await store.putClient(client);
-  return { client, existed: false };
+  const ref = await referrerFor(r.referrerId);
+  const linked = linkClient(client, ref);
+  await store.putClient(linked);
+  if (ref) scheduleReferrers();
+  return { client: linked, existed: false };
 }
 
 export async function updateClient(id: string, raw: unknown) {
@@ -177,8 +185,24 @@ export async function updateClient(id: string, raw: unknown) {
   set("legalName", optional(r, "legalName", 200));
   if (typeof r.archived === "boolean") set("archived", r.archived || null);
   next = withPhone(next, optional(r, "phone", 40));
+  const before = next.referrerId;
+  if ("referrerId" in r) next = linkClient(next, await referrerFor(r.referrerId));
+  if ("referralProjectId" in r) {
+    if (r.referralProjectId === null || r.referralProjectId === "") delete next.referralProjectId;
+    else {
+      const proj = typeof r.referralProjectId === "string" ? await store.getProject(r.referralProjectId) : undefined;
+      if (!proj || proj.clientId !== next.id) throw bad("Ese proyecto no es de este cliente");
+      next.referralProjectId = proj.id;
+    }
+  }
+  if ("referralPercent" in r && next.referrerId) {
+    const pct = Number(r.referralPercent);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw bad("El porcentaje debe estar entre 0 y 100");
+    next.referralPercent = Math.round(pct * 100) / 100;
+  }
   await store.putClient(next);
   schedulePublish(next.id);
+  if (before || next.referrerId) scheduleReferrers();
   return next;
 }
 
@@ -194,6 +218,7 @@ export async function deleteClient(id: string) {
   await detachExpenses({ clientId: id });
   await store.deleteMessages({ clientId: id });
   await store.deleteClient(id);
+  if (client.referrerId) scheduleReferrers();
 }
 
 // ── Proyectos ──
@@ -232,6 +257,7 @@ export async function createProject(raw: unknown): Promise<Project> {
   };
   await store.putProject(project);
   schedulePublish(project.clientId);
+  if ((await store.getClient(project.clientId))?.referrerId) scheduleReferrers();
   return project;
 }
 
@@ -312,6 +338,7 @@ export async function updateProject(id: string, raw: unknown): Promise<Project> 
 
   await store.putProject(p);
   schedulePublish(p.clientId);
+  if ((ap || r.deletePayment || "currency" in r || "budget" in r || "status" in r) && (await store.getClient(p.clientId))?.referrerId) scheduleReferrers();
   return p;
 }
 
@@ -324,6 +351,7 @@ export async function deleteProject(id: string) {
   await detachExpenses({ projectId: id });
   await store.deleteProject(id);
   schedulePublish(project.clientId);
+  if ((await store.getClient(project.clientId))?.referrerId) scheduleReferrers();
 }
 
 // ── Resumen para la lista de clientes ──

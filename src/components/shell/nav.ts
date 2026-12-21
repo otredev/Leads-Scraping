@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   FileText,
+  HandCoins,
   LayoutDashboard,
   ListFilter,
   MessageSquare,
@@ -51,6 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/clientes", label: "Clientes", Icon: Briefcase, keywords: "proyectos hitos cronograma pagos presupuesto horas portal convertir lead" },
       { href: "/mensajes", label: "Mensajes", Icon: MessageSquare, keywords: "chat conversación responder notas internas portal sin leer" },
+      { href: "/referidos", label: "Referidos", Icon: HandCoins, keywords: "referidos recomendaciones comisiones enlace código afiliados solicitudes web porcentaje pagar" },
     ],
   },
   {

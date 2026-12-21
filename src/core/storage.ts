@@ -6,6 +6,7 @@ import type { Client, Project } from "./clients";
 import type { Expense } from "./finance";
 import type { DocTemplate, Document } from "./documents";
 import type { Message } from "./messages";
+import type { Referrer } from "./referrals";
 
 /** Copia de seguridad completa, independiente del almacenamiento. */
 export interface Backup {
@@ -31,6 +32,8 @@ export interface Backup {
   docTemplates?: DocTemplate[];
   /** Mensajes con clientes y notas internas. */
   messages?: Message[];
+  /** Referidos (personas que te recomiendan) y sus comisiones pagadas. */
+  referrers?: Referrer[];
 }
 
 export interface ImportSummary {
@@ -125,6 +128,13 @@ export interface LeadStore {
   /** Crea o reemplaza (por id). */
   putMessages(messages: Message[]): Promise<void>;
   deleteMessages(opts: { clientId?: string; id?: string }): Promise<void>;
+
+  // ── Referidos ──
+  listReferrers(): Promise<Referrer[]>;
+  getReferrer(id: string): Promise<Referrer | undefined>;
+  /** Crea o reemplaza (por id). */
+  putReferrer(referrer: Referrer): Promise<void>;
+  deleteReferrer(id: string): Promise<void>;
 
   // ── Ajustes del CRM ──
   getSettings(): Promise<CrmSettings>;

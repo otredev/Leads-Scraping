@@ -8,6 +8,7 @@ import { defineStorage, type Backup, type ImportSummary, type LeadStore } from "
 import { dedupeLeads, leadDedupeKey, normalizeLead, normalizeSaved, pickLeadData, type Lead, type SavedLead } from "@/core/lead";
 import type { Search } from "@/core/search";
 import type { Expense } from "@/core/finance";
+import type { Referrer } from "@/core/referrals";
 import type { DocTemplate, Document } from "@/core/documents";
 import type { Message } from "@/core/messages";
 
@@ -128,6 +129,7 @@ const tasks = async () => (await db()).collection<Doc<Task>>("tasks");
 const clientsCol = async () => (await db()).collection<Doc<Client>>("clients");
 const projectsCol = async () => (await db()).collection<Doc<Project>>("projects");
 const expensesCol = async () => (await db()).collection<Doc<Expense>>("expenses");
+const referrersCol = async () => (await db()).collection<Doc<Referrer>>("referrers");
 const documentsCol = async () => (await db()).collection<Doc<Document>>("documents");
 const docTemplatesCol = async () => (await db()).collection<Doc<DocTemplate>>("doc_templates");
 const messagesCol = async () => (await db()).collection<Doc<Message>>("messages");
@@ -335,7 +337,7 @@ class MongoStore implements LeadStore {
         );
         n++;
       }
-      if (!u.stage && u.color === undefined && !u.addTags && !u.removeTags && u.doNotContact === undefined && u.pageUrl === undefined) return n;
+      if (!u.stage && u.color === undefined && !u.addTags && !u.removeTags && u.doNotContact === undefined && u.pageUrl === undefined && u.referrerId === undefined) return n;
     }
 
     // Resto: una sola operación masiva.
@@ -346,6 +348,8 @@ class MongoStore implements LeadStore {
     else if (u.color) set.color = u.color;
     if (u.pageUrl === null) unset.pageUrl = "";
     else if (u.pageUrl) set.pageUrl = u.pageUrl;
+    if (u.referrerId === null) unset.referrerId = "";
+    else if (u.referrerId) set.referrerId = u.referrerId;
     if (u.doNotContact === false) unset.doNotContact = "";
     else if (u.doNotContact) {
       set.doNotContact = {
@@ -462,6 +466,24 @@ class MongoStore implements LeadStore {
   }
 
   // ── Gastos ──
+
+  async listReferrers() {
+    const docs = await (await referrersCol()).find().sort({ createdAt: -1 }).toArray();
+    return docs.map((d) => fromDoc<Referrer>(d)!);
+  }
+
+  async getReferrer(id: string) {
+    return fromDoc<Referrer>(await (await referrersCol()).findOne({ _id: id }));
+  }
+
+  async putReferrer(referrer: Referrer) {
+    const { id, ...rest } = referrer;
+    await (await referrersCol()).replaceOne({ _id: id }, clean(rest) as Doc<Referrer>, { upsert: true });
+  }
+
+  async deleteReferrer(id: string) {
+    await (await referrersCol()).deleteOne({ _id: id });
+  }
 
   async listExpenses() {
     const docs = await (await expensesCol()).find().sort({ date: -1 }).toArray();
@@ -581,6 +603,7 @@ class MongoStore implements LeadStore {
       documents: await this.listDocuments(),
       docTemplates: await this.listDocTemplates(),
       messages: await this.listMessages(),
+      referrers: await this.listReferrers(),
     };
   }
 
@@ -633,6 +656,7 @@ class MongoStore implements LeadStore {
       [await documentsCol(), backup.documents ?? []],
       [await docTemplatesCol(), backup.docTemplates ?? []],
       [await messagesCol(), backup.messages ?? []],
+      [await referrersCol(), backup.referrers ?? []],
     ] as const) {
       if (!list.length) continue;
       await (col as Awaited<ReturnType<typeof clientsCol>>).bulkWrite(

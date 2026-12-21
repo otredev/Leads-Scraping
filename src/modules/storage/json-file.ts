@@ -9,6 +9,7 @@ import { normalizeProject, type Client, type Project } from "@/core/clients";
 import type { Backup, ImportSummary } from "@/core/storage";
 import type { Search } from "@/core/search";
 import type { Expense } from "@/core/finance";
+import type { Referrer } from "@/core/referrals";
 import type { DocTemplate, Document } from "@/core/documents";
 import type { Message } from "@/core/messages";
 
@@ -61,6 +62,10 @@ class JsonFileStore implements LeadStore {
 
   private get expensesFile() {
     return path.join(this.dir, "expenses.json");
+  }
+
+  private get referrersFile() {
+    return path.join(this.dir, "referrers.json");
   }
 
   private get metaFile() {
@@ -406,6 +411,33 @@ class JsonFileStore implements LeadStore {
     });
   }
 
+  // ── Referidos ──
+
+  async listReferrers() {
+    return (await this.read<Referrer[]>(this.referrersFile, [])).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async getReferrer(id: string) {
+    return (await this.read<Referrer[]>(this.referrersFile, [])).find((r) => r.id === id);
+  }
+
+  putReferrer(referrer: Referrer) {
+    return this.lock(async () => {
+      const all = await this.read<Referrer[]>(this.referrersFile, []);
+      const i = all.findIndex((r) => r.id === referrer.id);
+      if (i === -1) all.push(referrer);
+      else all[i] = referrer;
+      await this.write(this.referrersFile, all);
+    });
+  }
+
+  deleteReferrer(id: string) {
+    return this.lock(async () => {
+      const all = await this.read<Referrer[]>(this.referrersFile, []);
+      await this.write(this.referrersFile, all.filter((r) => r.id !== id));
+    });
+  }
+
   // ── Gastos ──
 
   async listExpenses() {
@@ -558,6 +590,7 @@ class JsonFileStore implements LeadStore {
       documents: await this.listDocuments(),
       docTemplates: await this.listDocTemplates(),
       messages: await this.listMessages(),
+      referrers: await this.listReferrers(),
     };
   }
 
@@ -591,6 +624,7 @@ class JsonFileStore implements LeadStore {
     for (const c of backup.clients ?? []) if (!(await this.getClient(c.id))) await this.putClient(c);
     for (const p of backup.projects ?? []) if (!(await this.getProject(p.id))) await this.putProject(p);
     for (const e of backup.expenses ?? []) if (!(await this.getExpense(e.id))) await this.putExpense(e);
+    for (const r of backup.referrers ?? []) if (!(await this.getReferrer(r.id))) await this.putReferrer(r);
     for (const d of backup.documents ?? []) if (!(await this.getDocument(d.id))) await this.putDocument(d);
     const templates = new Set((await this.listDocTemplates()).map((t) => t.id));
     for (const t of backup.docTemplates ?? []) if (!templates.has(t.id)) await this.putDocTemplate(t);

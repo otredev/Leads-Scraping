@@ -76,6 +76,17 @@ Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y 
 - Tu app recoge todo con `GET /api/inbox?after=<seq>` y responde con `POST /api/portals/<cliente>/messages`.
 - Migración `0004_consents_messages.sql`. Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y publica).
 
+## Referidos y formularios de tu web
+
+- **Página del referido**: `/ref/<token>` (enlace, visitas, contactos, clientes, comisiones, pagos y condiciones). Tu app la publica con `PUT /api/referrers/<código>` y la retira con `DELETE`. Tabla `referrers` (solo el hash del token).
+- **Enlace corto**: `/r/<código>` lleva a tu web con `?ref=<código>`.
+- **Tu web** envía, como JSON en `text/plain` (sin petición previa de CORS):
+  - `POST /w/visit` `{ ref }`: una visita por visitante (huella de IP + navegador, sin guardar la IP), código y día. Tabla `referral_visits`.
+  - `POST /w/lead` `{ name, email?, phone?, company?, service?, message?, ref?, page?, lang?, website }` y `POST /w/apply` (solicitud para ser referido). Tabla `web_inbound`. `website` es un campo trampa: si llega relleno se responde "ok" y no se guarda.
+  - Solo se aceptan desde los orígenes de `WEB_ORIGINS` (`wrangler.jsonc`, admite `https://*.dominio`), con un máximo de 10 envíos por hora por IP y 200 en total.
+- Tu app recoge todo con `GET /api/web?after=<seq>&owner=<cuenta>` (la primera cuenta añade `&default=1` para lo que no es de ningún referido) junto con las visitas por código.
+- Migración `0006_referrals.sql`. Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y publica).
+
 ## Seguridad
 
 - Cada cliente tiene un enlace con un token aleatorio. El portal solo guarda su hash, no el token.

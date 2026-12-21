@@ -10,6 +10,11 @@
 	"observability": {
 		"enabled": true
 	},
+	// Webs que pueden enviar formularios de contacto, solicitudes de referido y visitas
+	// (separadas por comas; "https://*.dominio" admite las vistas previas de Cloudflare Pages).
+	"vars": {
+		"WEB_ORIGINS": "https://otredev.pages.dev,https://*.otredev.pages.dev"
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",

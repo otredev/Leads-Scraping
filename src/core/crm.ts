@@ -1,3 +1,4 @@
+import type { ReferralSettings } from "./referrals";
 /**
  * CRM: etapas, etiquetas, colores, notas, "no contactar" y preferencias de
  * tablas. Código puro (cliente y servidor).
@@ -77,6 +78,8 @@ export interface CrmFields {
   lastContactAt?: string;
   /** Página web creada para el negocio (p. ej. en Otrelink). */
   pageUrl?: string;
+  /** Referido con cuyo enlace llegó (los contactos de tu web). */
+  referrerId?: string;
 }
 
 // ── Tareas ──
@@ -161,6 +164,8 @@ export interface CrmSettings {
   finance?: FinanceSettings;
   /** IVA, IRPF, IBAN y pie de factura por defecto. */
   documents?: DocumentSettings;
+  /** Porcentaje por defecto, web de los enlaces y condiciones de los referidos. */
+  referrals?: ReferralSettings;
 }
 
 export interface PortalBrandSettings {
@@ -208,6 +213,7 @@ export function withDefaults(s: Partial<CrmSettings> | undefined): CrmSettings {
     ...(s?.portal ? { portal: s.portal } : {}),
     ...(s?.finance ? { finance: s.finance } : {}),
     ...(s?.documents ? { documents: s.documents } : {}),
+    ...(s?.referrals ? { referrals: s.referrals } : {}),
   };
 }
 
@@ -259,6 +265,8 @@ export interface LeadUpdate {
   logContact?: { channel: ContactChannel; template?: string };
   /** Enlace a la página creada para el negocio; null lo quita. */
   pageUrl?: string | null;
+  /** Referido con cuyo enlace llegó; null lo quita. */
+  referrerId?: string | null;
 }
 
 /** Aplica una actualización en memoria (usado por json-file y por la UI optimista). */
@@ -287,6 +295,8 @@ export function applyLeadUpdate<T extends CrmFields>(lead: T, u: LeadUpdate, now
   }
   if (u.pageUrl === null) delete next.pageUrl;
   else if (u.pageUrl) next.pageUrl = u.pageUrl;
+  if (u.referrerId === null) delete next.referrerId;
+  else if (u.referrerId) next.referrerId = u.referrerId;
   return next;
 }
 
@@ -336,6 +346,8 @@ export function sanitizeUpdate(raw: unknown, settings: CrmSettings): LeadUpdate 
     if (url.protocol !== "https:" && url.protocol !== "http:") throw invalid("Enlace de página no válido");
     out.pageUrl = url.toString();
   }
+  if (r.referrerId === null || r.referrerId === "") out.referrerId = null;
+  else if (typeof r.referrerId === "string" && /^[a-f0-9-]{36}$/.test(r.referrerId)) out.referrerId = r.referrerId;
   return out;
 }
 

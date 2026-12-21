@@ -22,6 +22,7 @@ import { createExpense, getFinanceReport, listExpenses, parsePeriod } from "../f
 import { createDocument, getDocument, listDocuments, listTemplates, updateDocument } from "../documents";
 import { DOC_TYPES } from "@/core/documents";
 import { getThread, listConversations, sendMessage, syncInbox } from "../messages";
+import { addPayout, createReferrer, listReferrers, updateReferrer } from "../referrals";
 
 /**
  * Servidor MCP: expone el CRM a Claude (u otro cliente MCP).
@@ -498,6 +499,7 @@ export function createMcpServer() {
         notes: z.string().max(5000).optional(),
         channel: z.string().max(60).optional().describe("Canal por el que llegó: Google Maps, Referido, Anuncios…"),
         category: z.string().max(80).optional().describe("Sector del cliente (para Finanzas)"),
+        referrerId: z.string().optional().describe("Referido que lo trajo (list_referrers): gana su % del primer proyecto del cliente"),
       },
     },
     run(async (a: Record<string, unknown>) => {
@@ -842,6 +844,74 @@ export function createMcpServer() {
       inputSchema: { clientId: z.string(), body: z.string().max(8000), projectId: z.string().optional() },
     },
     run(async ({ clientId, body, projectId }: { clientId: string; body: string; projectId?: string }) => sendMessage(clientId, { body, projectId, internal: true })),
+  );
+
+  // ── Referidos ──
+
+  server.registerTool(
+    "list_referrers",
+    {
+      title: "Referidos",
+      description:
+        "Referidos (personas que te recomiendan clientes) con su código, enlace, %, visitas, contactos, clientes, comisión generada, pagada y por pagar. La comisión es su % del primer proyecto de cada cliente (lo pagado, hasta su presupuesto); no cuentan otros proyectos, mantenimientos ni suscripciones. Incluye las solicitudes pendientes de aprobar (status \"pending\") que llegaron desde tu web.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    run(async () => {
+      const { referrers, settings, currency } = await listReferrers();
+      return {
+        currency,
+        defaultPercent: settings.defaultPercent,
+        referrers: referrers.map((r) => ({
+          id: r.id,
+          name: r.name,
+          code: r.code,
+          status: r.status,
+          percent: r.percent,
+          email: r.email,
+          phone: r.phone,
+          link: r.link,
+          visits: r.visits ?? 0,
+          leads: r.leads,
+          clients: r.stats.clients.map((c) => ({ id: c.id, name: c.name, percent: c.percent, project: c.project, counted: c.paid, commission: c.commission, expected: c.expected })),
+          expected: r.stats.expected,
+          earned: r.stats.earned,
+          paidOut: r.stats.paidOut,
+          pending: r.stats.pending,
+          ...(r.application ? { application: r.application } : {}),
+        })),
+      };
+    }),
+  );
+
+  server.registerTool(
+    "save_referrer",
+    {
+      title: "Crear o cambiar un referido",
+      description:
+        "Sin id: crea un referido activo (nombre obligatorio; el código se genera si no se indica). Con id: cambia sus datos o su estado (\"active\" aprueba una solicitud, \"rejected\" la rechaza, \"paused\" pausa su enlace). Para enlazar un cliente nuevo a un referido, usa create_client con referrerId.",
+      inputSchema: {
+        id: z.string().optional(),
+        name: z.string().max(120).optional(),
+        email: z.string().max(200).optional(),
+        phone: z.string().max(40).optional(),
+        percent: z.number().min(0).max(100).optional(),
+        code: z.string().max(16).optional(),
+        notes: z.string().max(5000).optional(),
+        status: z.enum(["active", "paused", "rejected"]).optional(),
+      },
+    },
+    run(async ({ id, ...rest }: { id?: string } & Record<string, unknown>) => (id ? updateReferrer(id, rest) : createReferrer(rest))),
+  );
+
+  server.registerTool(
+    "add_referrer_payout",
+    {
+      title: "Registrar comisión pagada",
+      description: "Registra una comisión que ya le pagaste a un referido (también se guarda como gasto de captación del canal Referido en Finanzas).",
+      inputSchema: { id: z.string(), amount: z.number().positive(), date: z.string().optional().describe("AAAA-MM-DD"), note: z.string().max(300).optional() },
+    },
+    run(async ({ id, ...rest }: { id: string; amount: number; date?: string; note?: string }) => addPayout(id, rest)),
   );
 
   return server;
