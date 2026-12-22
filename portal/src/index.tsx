@@ -506,6 +506,14 @@ app.post("/w/visit", async (c) => {
   return c.json({ ok: true });
 });
 
+/** ¿Existe este código de referido? (para el campo del formulario; no cuenta visita) */
+app.post("/w/ref", async (c) => {
+  const body = await readBody(c);
+  const code = typeof body?.ref === "string" ? body.ref.trim().toUpperCase() : "";
+  const found = await loadReferrer(c.env.DB, code);
+  return c.json({ valid: Boolean(found), ...(found ? { code } : {}) }, found ? 200 : 404);
+});
+
 /** Contacto (kind "contact") o solicitud para ser referido (kind "referrer"). */
 async function inbound(c: Ctx, kind: WebInbound["kind"]) {
   const body = await readBody(c);
