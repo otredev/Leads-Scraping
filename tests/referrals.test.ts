@@ -164,6 +164,7 @@ describe("referidos en la app", () => {
       expect(carlos.providerId).toBe("web");
       expect(carlos.emails).toEqual(["carlos@example.com"]);
       expect(carlos.referrerId).toBe(r.id);
+      expect(carlos.color).toBe("green");
       expect(carlos.notes[0].text).toContain("Quiero una web");
       const settings = await getStore().getSettings();
       expect(carlos.tags.map((t) => settings.tags.find((x) => x.id === t)?.name).sort()).toEqual(["Referido", "Web"]);

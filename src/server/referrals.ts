@@ -474,16 +474,24 @@ async function ensureTags(names: string[]): Promise<string[]> {
   const norm = (s: string) => s.trim().toLowerCase();
   const ids: string[] = [];
   const added: Tag[] = [];
+  let recolored = false;
   for (const name of names) {
     const found = [...settings.tags, ...added].find((t) => norm(t.name) === norm(name));
-    if (found) ids.push(found.id);
+    if (found) {
+      ids.push(found.id);
+      // La etiqueta "Web" se creaba en azul: pasa a verde (solo si sigue con aquel color).
+      if (norm(name) === "web" && found.color === "blue") {
+        found.color = "green";
+        recolored = true;
+      }
+    }
     else {
-      const tag: Tag = { id: uniqueId(name, [...settings.tags, ...added].map((t) => t.id)), name, color: name === "Referido" ? "green" : "blue" };
+      const tag: Tag = { id: uniqueId(name, [...settings.tags, ...added].map((t) => t.id)), name, color: name === "Referido" ? "violet" : "green" };
       added.push(tag);
       ids.push(tag.id);
     }
   }
-  if (added.length) await store.saveSettings({ ...settings, tags: [...settings.tags, ...added] });
+  if (added.length || recolored) await store.saveSettings({ ...settings, tags: [...settings.tags, ...added] });
   return ids;
 }
 
@@ -519,7 +527,13 @@ export async function leadFromWeb(item: WebInbound, referrer?: Referrer) {
     [`Nombre: ${item.name}`, item.email && `Email: ${item.email}`, item.phone && `Teléfono: ${item.phone}`, referrer && `Referido por: ${referrer.name} (${referrer.code})`].filter(Boolean).join(" · "),
   ];
   const tags = await ensureTags(referrer ? ["Web", "Referido"] : ["Web"]);
-  await store.updateLeads([saved.id], { addNote: lines.join("\n"), addTags: tags, ...(referrer && !saved.referrerId ? { referrerId: referrer.id } : {}) });
+  await store.updateLeads([saved.id], {
+    addNote: lines.join("\n"),
+    addTags: tags,
+    // Verde por defecto para que destaquen en Leads (si ya le pusiste otro color, se respeta).
+    ...(saved.color ? {} : { color: "green" as const }),
+    ...(referrer && !saved.referrerId ? { referrerId: referrer.id } : {}),
+  });
   return saved.id;
 }
 

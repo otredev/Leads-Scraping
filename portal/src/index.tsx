@@ -409,7 +409,11 @@ app.get("/ref/:token", async (c) => {
   if (!row) return c.html(<NotFoundPage />, 404);
   c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE referrers SET last_viewed_at = ?, views = views + 1 WHERE code = ?").bind(new Date().toISOString(), row.code).run());
   const visits = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM referral_visits WHERE code = ?").bind(row.code).first<{ n: number }>();
-  return c.html(<ReferrerPage snap={JSON.parse(row.snapshot) as ReferrerSnapshot} visits={visits?.n ?? 0} />);
+  const snap = JSON.parse(row.snapshot) as ReferrerSnapshot;
+  // Su enlace siempre directo a tu web (tuweb.com/?ref=CODIGO), aunque la app lo publicara como /r/CODIGO.
+  const site = siteFor(c.env, snap.link, new URL(c.req.url).host);
+  const link = site ? `${site}/?ref=${encodeURIComponent(row.code)}` : snap.link;
+  return c.html(<ReferrerPage snap={{ ...snap, link }} visits={visits?.n ?? 0} />);
 });
 
 /**

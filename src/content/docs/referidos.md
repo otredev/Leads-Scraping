@@ -45,7 +45,7 @@ Las reglas completas que aceptan los referidos están en la página **Condicione
 
 Tu web (OtreDev) envía al portal:
 
-- el **formulario de contacto**: entra en [Leads](/leads) en la etapa inicial con las etiquetas **Web** (y **Referido** si llegó con un enlace), el mensaje como nota y la ficha *Llegó desde tu web*. Si la misma persona vuelve a escribir (mismo email o teléfono), se le añade otra nota en vez de duplicarla;
+- el **formulario de contacto**: entra en [Leads](/leads) en la etapa inicial, **en verde** para que destaque, con las etiquetas **Web** (y **Referido** si llegó con un enlace), el mensaje como nota y la ficha *Llegó desde tu web*. Si la misma persona vuelve a escribir (mismo email o teléfono), se le añade otra nota en vez de duplicarla;
 - la **solicitud para ser referido**: aparece en Referidos como pendiente;
 - las **visitas** de cada enlace.
 
