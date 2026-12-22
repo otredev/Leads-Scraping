@@ -10,7 +10,7 @@ order: 6
 
 Créalas desde la ficha de un lead, desde un cliente o proyecto, o desde el calendario. **La fecha es opcional**: puedes ponerla, cambiarla o quitarla después desde el menú **⋯** de la tarea.
 
-[Tareas](/tareas) las agrupa en **Vencidas**, **Hoy**, **Próximas** y **Sin fecha**. El número junto a "Tareas" en el menú cuenta las vencidas y las de hoy. Cada tarea con fecha se puede añadir a **Google Calendar** o descargar como **.ics** (Outlook, Apple).
+[Tareas](/tareas) las agrupa en **Vencidas**, **Hoy**, **Próximas** y **Sin fecha**. El número junto a "Tareas" en el menú cuenta las vencidas y las de hoy. Cada tarea con fecha se puede añadir a **Google Calendar** o descargar como **.ics** (Outlook, Apple). Para tenerlas todas en Google Calendar automáticamente (con los hitos de tus proyectos), activa el [calendario suscrito](/ayuda/portal#tus-tareas-en-google-calendar).
 
 ## Calendario
 

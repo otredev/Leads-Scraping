@@ -43,6 +43,17 @@ Pulsar el **nombre de tu negocio** arriba a la izquierda lleva siempre a la pág
 
 Se **actualiza solo**: cada cambio en sus proyectos, hitos, tareas o documentos se publica a los 2 segundos, mientras la app esté encendida. Si algo no se actualiza, pulsa **Publicar ahora**.
 
+## Tus tareas en Google Calendar
+
+En [Ajustes → Portal del cliente → Calendario en Google](/ajustes?seccion=portal#calendario) pulsa **Activar calendario** y después **Añadir a Google Calendar**. Verás en tu Google Calendar:
+
+- Tus **tareas pendientes con fecha**, a su hora (con el teléfono, la dirección y el proyecto en la descripción).
+- Los **hitos pendientes** de tus proyectos abiertos, como eventos de todo el día.
+
+Las tareas e hitos nuevos o cambiados aparecen solos y los completados desaparecen. La app los publica en el portal cada 5 minutos si algo cambió (mientras está encendida), pero **Google vuelve a leer el calendario por su cuenta cada pocas horas** y no se puede forzar, así que los cambios no se ven al momento. Para algo urgente, mira el [Calendario](/calendario) de la app.
+
+Si el botón no funciona: en Google Calendar, **Otros calendarios → + → Desde URL**, y pega el enlace de la tarjeta. Es privado: quien lo tenga puede ver tus tareas. Si lo compartiste por error, usa **Renovar enlace** (⋯) y vuelve a añadirlo.
+
 ## Tu panel de avisos en el móvil
 
 El portal tiene una página solo para ti, **`/admin`**, con la lista de avisos: mensajes de clientes, formularios de tu web, clientes que entran a su portal o aceptan una propuesta, solicitudes de referido y tus recordatorios de tareas. Puedes **instalarla en el móvil** y recibir **notificaciones push aunque la app esté apagada**: las envía el propio portal en cuanto pasa algo. Los recordatorios de tareas sí necesitan la app encendida, porque salen de ella.

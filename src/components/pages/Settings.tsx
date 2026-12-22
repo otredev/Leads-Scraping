@@ -14,6 +14,7 @@ import { TemplatesCard } from "../settings/TemplatesCard";
 import { AppCard, ClaudeCard } from "../settings/ClaudeCard";
 import { NotificationsCard } from "../settings/NotificationsCard";
 import { PortalSettingsCard } from "../settings/PortalSettingsCard";
+import { CalendarFeedCard } from "../settings/CalendarFeedCard";
 import { Card, Loading, Notice, PageHeader, Skeleton } from "../ui";
 
 function Code({ children }: { children: React.ReactNode }) {
@@ -132,7 +133,7 @@ function SkeletonCards({ titles }: { titles: string[] }) {
 const SECTIONS = [
   { id: "general", label: "General", Icon: Database, description: "Base de datos y copias de seguridad" },
   { id: "crm", label: "CRM", Icon: Tags, description: "Etapas, etiquetas y plantillas de mensaje" },
-  { id: "portal", label: "Portal del cliente", Icon: Globe, description: "Tu marca, conexión con Cloudflare y datos legales" },
+  { id: "portal", label: "Portal del cliente", Icon: Globe, description: "Tu marca, conexión con Cloudflare, datos legales y calendario en Google" },
   { id: "facturacion", label: "Documentos y finanzas", Icon: Receipt, description: "IVA, IRPF, IBAN, coste de tu hora y moneda" },
   { id: "notificaciones", label: "Notificaciones y app", Icon: Bell, description: "Avisos push e instalación como app" },
   { id: "integraciones", label: "Integraciones", Icon: Bot, description: "Claude (MCP)" },
@@ -358,9 +359,14 @@ export function Settings() {
               </Anchor>
             </>
           ) : section === "portal" ? (
-            <Anchor id="portal">
-              <PortalSettingsCard key={JSON.stringify(settings.portal ?? {})} settings={settings} />
-            </Anchor>
+            <>
+              <Anchor id="portal">
+                <PortalSettingsCard key={JSON.stringify(settings.portal ?? {})} settings={settings} />
+              </Anchor>
+              <Anchor id="calendario">
+                <CalendarFeedCard />
+              </Anchor>
+            </>
           ) : section === "facturacion" ? (
             <BillingSection settings={settings} />
           ) : section === "notificaciones" ? (

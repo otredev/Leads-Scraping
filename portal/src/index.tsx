@@ -15,6 +15,7 @@
  * - /r/<código>           enlace corto de un referido (lleva a tu web con ?ref=<código>)
  * - /w/*                  formularios de tu web (contacto, solicitud de referido) y visitas de
  *                         cada enlace; solo desde los orígenes de WEB_ORIGINS (CORS)
+ * - /cal/<token>.ics      tu calendario (tareas e hitos) para suscribirte desde Google Calendar
  * - /admin               tu panel de avisos (contraseña ADMIN_PASSWORD): mensajes, formularios,
  *                         clientes y referidos, con push al móvil aunque tu app esté apagada
  * - /api/*                API privada para que tu app publique (Bearer PORTAL_SECRET)
@@ -37,6 +38,8 @@ import { MESSAGE_MAX_LENGTH, MESSAGES_PAGE, MessagesPage, messageMeta, type Port
 import { ReferrerPage } from "./referrers";
 import type { ReferrerSnapshot, WebInbound } from "../../src/core/referrals";
 import { admin, notifyAdmin, parseNotice, type AdminBindings, type AdminNotice } from "./admin";
+import { buildIcs, validSnapshot } from "./ics";
+import type { CalendarFeedSnapshot } from "../../src/core/calendar-feed";
 
 type Env = AdminBindings & {
   DB: D1Database;
@@ -458,6 +461,27 @@ app.get("/r/:code", async (c) => {
   return c.redirect(found ? `${site}/?ref=${encodeURIComponent(code)}` : `${site}/`, 302);
 });
 
+// ── Calendario suscrito ──
+
+/**
+ * /cal/<token>.ics: lo lee tu calendario (Google lo vuelve a pedir cada pocas horas).
+ * Se anota cuándo lo leyó por última vez para mostrarlo en tu app.
+ */
+app.get("/cal/:file", async (c) => {
+  const m = c.req.param("file").match(/^([A-Za-z0-9_-]{20,100})\.ics$/);
+  if (!m) return c.text("No encontrado", 404);
+  const row = await c.env.DB.prepare("SELECT owner, snapshot FROM calendar_feeds WHERE token_hash = ?").bind(await sha256(m[1])).first<{ owner: string; snapshot: string }>();
+  if (!row) return c.text("Este calendario ya no existe: copia el enlace nuevo desde tu app.", 404);
+  c.executionCtx.waitUntil(
+    c.env.DB.prepare("UPDATE calendar_feeds SET last_fetched_at = ?, fetches = fetches + 1 WHERE owner = ?").bind(new Date().toISOString(), row.owner).run(),
+  );
+  return c.body(buildIcs(JSON.parse(row.snapshot) as CalendarFeedSnapshot), 200, {
+    "Content-Type": "text/calendar; charset=utf-8",
+    "Content-Disposition": 'inline; filename="calendario.ics"',
+    "Cache-Control": "private, max-age=300",
+  });
+});
+
 // ── Formularios y visitas desde tu web (/w/*) ──
 
 /** ¿Puede este origen enviar? WEB_ORIGINS="https://otredev.pages.dev,https://*.otredev.pages.dev" */
@@ -623,9 +647,10 @@ const REQUIRED_TABLES = [
   "admin_push",
   "admin_meta",
   "admin_attempts",
+  "calendar_feeds",
 ];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 6;
+const PORTAL_BUILD = 7;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
@@ -830,6 +855,46 @@ api.get("/web", async (c) => {
     items: (items.results as Row[]).map((r) => ({ seq: r.seq, id: r.id, kind: r.kind, ...(r.ref ? { ref: r.ref } : {}), ...JSON.parse(r.data), createdAt: r.created_at })),
     visits: Object.fromEntries((visits.results as { code: string; n: number }[]).map((v) => [v.code, v.n])),
   });
+});
+
+// ── Calendario suscrito ──
+
+const OWNER = /^[A-Za-z0-9-]{8,64}$/;
+
+/** Publica (o reemplaza) el calendario de una cuenta: { tokenHash, snapshot }. */
+api.put("/calendar/:owner", bodyLimit({ maxSize: 2 * 1024 * 1024 }), async (c) => {
+  const owner = c.req.param("owner");
+  const body = await c.req.json<{ tokenHash?: string; snapshot?: unknown }>().catch(() => undefined);
+  if (!OWNER.test(owner)) return c.json({ error: "Cuenta no válida" }, 400);
+  if (!body?.tokenHash || !/^[a-f0-9]{64}$/.test(body.tokenHash)) return c.json({ error: "tokenHash no válido" }, 400);
+  if (!validSnapshot(body.snapshot)) return c.json({ error: "Calendario no válido" }, 400);
+  const now = new Date().toISOString();
+  // Enlace nuevo: se reinician las lecturas (el anterior deja de funcionar).
+  await c.env.DB.prepare(
+    `INSERT INTO calendar_feeds (owner, token_hash, snapshot, published_at) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT(owner) DO UPDATE SET
+       last_fetched_at = CASE WHEN token_hash = ?2 THEN last_fetched_at ELSE NULL END,
+       fetches = CASE WHEN token_hash = ?2 THEN fetches ELSE 0 END,
+       token_hash = ?2, snapshot = ?3, published_at = ?4`,
+  )
+    .bind(owner, body.tokenHash, JSON.stringify(body.snapshot), now)
+    .run();
+  return c.json({ ok: true, publishedAt: now });
+});
+
+/** Estado: cuándo se publicó y cuándo lo leyó tu calendario por última vez. */
+api.get("/calendar/:owner", async (c) => {
+  const row = await c.env.DB.prepare("SELECT published_at, last_fetched_at, fetches FROM calendar_feeds WHERE owner = ?")
+    .bind(c.req.param("owner"))
+    .first<{ published_at: string; last_fetched_at: string | null; fetches: number }>();
+  if (!row) return c.json({ error: "No publicado" }, 404);
+  return c.json({ publishedAt: row.published_at, ...(row.last_fetched_at ? { lastFetchedAt: row.last_fetched_at } : {}), fetches: row.fetches });
+});
+
+/** Retira el calendario (el enlace deja de funcionar). */
+api.delete("/calendar/:owner", async (c) => {
+  await c.env.DB.prepare("DELETE FROM calendar_feeds WHERE owner = ?").bind(c.req.param("owner")).run();
+  return c.body(null, 204);
 });
 
 // ── Tu panel de avisos ──

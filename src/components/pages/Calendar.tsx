@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { CalendarArrowDown, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { CalendarArrowDown, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import type { SavedLead } from "@/core/lead";
 import type { Milestone, Project } from "@/core/clients";
 import { addDays, compareTasks, dayKey, hasDue, monthGrid, moveToDay, startOfWeek, taskBucket } from "@/core/calendar";
@@ -191,23 +191,28 @@ export function CalendarPage() {
         title="Calendario"
         description="Tus tareas por día. Arrastra una tarea a otro día para cambiarla de fecha."
         actions={
-          <div role="radiogroup" aria-label="Vista" className="flex gap-1 rounded-lg border border-line bg-surface p-1">
-            {(
-              [
-                ["month", "Mes"],
-                ["week", "Semana"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                role="radio"
-                aria-checked={view === id}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === id ? "bg-primary text-primary-fg" : "text-fg-2 hover:bg-surface-2"}`}
-                onClick={() => setView(id)}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link className="btn" href="/ajustes?seccion=portal#calendario" title="Ver tus tareas e hitos en tu Google Calendar">
+              <CalendarPlus className="size-4" aria-hidden /> Google Calendar
+            </Link>
+            <div role="radiogroup" aria-label="Vista" className="flex gap-1 rounded-lg border border-line bg-surface p-1">
+              {(
+                [
+                  ["month", "Mes"],
+                  ["week", "Semana"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={view === id}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === id ? "bg-primary text-primary-fg" : "text-fg-2 hover:bg-surface-2"}`}
+                  onClick={() => setView(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         }
       />

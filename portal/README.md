@@ -87,6 +87,15 @@ Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y 
 - Tu app recoge todo con `GET /api/web?after=<seq>&owner=<cuenta>` (la primera cuenta añade `&default=1` para lo que no es de ningún referido) junto con las visitas por código.
 - Migración `0006_referrals.sql`. Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y publica).
 
+## Tu calendario en Google (`/cal/<token>.ics`)
+
+Tus tareas pendientes con fecha y los hitos pendientes de tus proyectos, como un calendario que añades a Google Calendar (u Outlook, Apple Calendar…). Se activa en la app: **Ajustes → Portal del cliente → Calendario en Google**, que te da el enlace y un botón para añadirlo.
+
+- La app lo publica con `PUT /api/calendar/<cuenta>` `{ tokenHash, snapshot }` cuando algo cambia (lo comprueba cada 5 minutos mientras está encendida) y lo retira con `DELETE`. `GET /api/calendar/<cuenta>` dice cuándo lo leyó tu calendario por última vez.
+- El portal solo guarda el hash del token. Renovar el enlace en la app hace que el anterior deje de funcionar.
+- Google vuelve a leer los calendarios suscritos por su cuenta cada pocas horas; no se puede forzar.
+- Migración `0008_calendar.sql` (tabla `calendar_feeds`).
+
 ## Tu panel de avisos (`/admin`)
 
 Una página solo para ti, que puedes instalar en el móvil, con la lista de avisos: **mensajes** de clientes, **formularios** de tu web, **clientes** (primer acceso al portal, propuestas aceptadas y contratos firmados), **solicitudes de referido** y lo que te reenvía tu app (recordatorios de tareas, pruebas de notificaciones). Te avisa con **notificaciones push aunque tu app esté apagada**: las envía el propio portal.

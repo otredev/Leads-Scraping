@@ -89,11 +89,14 @@ export function startReminders() {
       await syncMessages();
       await syncWebForms();
       // Cada 5 minutos, recoge las propuestas y contratos aceptados en el portal
-      // y actualiza las páginas de los referidos que hayan cambiado.
+      // y actualiza las páginas de los referidos y tu calendario si han cambiado.
       if (fifth) {
         await syncFromPortal();
         const { publishAllReferrers } = await import("./referrals");
         await publishAllReferrers().catch((err: Error) => console.error(`[referidos] ${err.message}`));
+        // Tu calendario suscrito (Google Calendar): solo si cambió alguna tarea o hito.
+        const { publishCalendarFeed } = await import("./calendar-feed");
+        await publishCalendarFeed().catch((err: Error) => console.error(`[calendario] ${err.message}`));
       }
     });
   }, INTERVAL_MS);
