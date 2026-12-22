@@ -40,6 +40,8 @@ type Env = {
   PORTAL_SECRET: string;
   /** Webs que pueden enviar formularios y visitas (separadas por comas; admite https://*.dominio.com). */
   WEB_ORIGINS?: string;
+  /** Tu web: adonde lleva el enlace corto /r/CODIGO. */
+  SITE_URL?: string;
 };
 
 const app = new Hono<{ Bindings: Env }>();
@@ -410,11 +412,29 @@ app.get("/ref/:token", async (c) => {
   return c.html(<ReferrerPage snap={JSON.parse(row.snapshot) as ReferrerSnapshot} visits={visits?.n ?? 0} />);
 });
 
-/** Enlace corto: /r/CODIGO → tu web con ?ref=CODIGO (la visita la cuenta tu web al cargar). */
+/**
+ * Enlace corto: /r/CODIGO → tu web con ?ref=CODIGO (la web guarda el código, cuenta la visita
+ * y abre el formulario de contacto). La web es la del enlace del referido o, si ese enlace
+ * apunta a este mismo portal, SITE_URL (o el primer origen de WEB_ORIGINS sin comodín).
+ */
+function siteFor(env: Env, link: string | undefined, self: string) {
+  try {
+    const u = link ? new URL(link) : undefined;
+    if (u && /^https?:$/.test(u.protocol) && u.host !== self) return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    /* enlace no válido: se usa SITE_URL */
+  }
+  const fallback = env.SITE_URL || (env.WEB_ORIGINS ?? "").split(",").map((o) => o.trim()).find((o) => /^https?:\/\/[^*]+$/.test(o));
+  return fallback?.replace(/\/+$/, "");
+}
+
 app.get("/r/:code", async (c) => {
-  const found = await loadReferrer(c.env.DB, c.req.param("code").toUpperCase());
-  if (!found || !/^https?:\/\//.test(found.snap.link)) return c.html(<NotFoundPage />, 404);
-  return c.redirect(found.snap.link, 302);
+  const code = c.req.param("code").toUpperCase();
+  const found = await loadReferrer(c.env.DB, code);
+  const site = siteFor(c.env, found?.snap.link, new URL(c.req.url).host);
+  if (!site) return c.html(<NotFoundPage />, 404);
+  // Código desconocido o retirado: a tu web sin código.
+  return c.redirect(found ? `${site}/?ref=${encodeURIComponent(code)}` : `${site}/`, 302);
 });
 
 // ── Formularios y visitas desde tu web (/w/*) ──

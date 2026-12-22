@@ -13,7 +13,9 @@
 	// Webs que pueden enviar formularios de contacto, solicitudes de referido y visitas
 	// (separadas por comas; "https://*.dominio" admite las vistas previas de Cloudflare Pages).
 	"vars": {
-		"WEB_ORIGINS": "https://otredev.pages.dev,https://*.otredev.pages.dev"
+		"WEB_ORIGINS": "https://otredev.pages.dev,https://*.otredev.pages.dev",
+		// Adonde lleva el enlace corto de un referido (/r/CODIGO → SITE_URL/?ref=CODIGO).
+		"SITE_URL": "https://otredev.pages.dev"
 	},
 	"d1_databases": [
 		{
