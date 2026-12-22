@@ -552,7 +552,8 @@ async function doSyncWeb(key: string) {
 
   let referrers = (await store.listReferrers()).map(normalizeReferrer);
   const byCode = () => new Map(referrers.map((r) => [r.code, r]));
-  const fresh: { title: string; body: string; url: string; tag: string }[] = [];
+  // Todo esto llega desde el portal: él ya te lo avisó en su panel /admin.
+  const fresh: { title: string; body: string; url: string; tag: string; source: "portal" }[] = [];
 
   for (const item of data.items) {
     const ref = item.ref ? byCode().get(item.ref.toUpperCase()) : undefined;
@@ -580,7 +581,7 @@ async function doSyncWeb(key: string) {
       await store.putReferrer(clean(applicant));
       referrers = [...referrers, applicant];
       out.applications++;
-      fresh.push({ title: "Nueva solicitud para ser referido", body: `${item.name}${item.message ? `: ${item.message.slice(0, 120)}` : ""}`, url: "/referidos", tag: `ref-${item.id}` });
+      fresh.push({ title: "Nueva solicitud para ser referido", body: `${item.name}${item.message ? `: ${item.message.slice(0, 120)}` : ""}`, url: "/referidos", tag: `ref-${item.id}`, source: "portal" });
     } else {
       const id = await leadFromWeb(item, activeRef);
       if (!id) continue;
@@ -590,6 +591,7 @@ async function doSyncWeb(key: string) {
         body: `${item.company || item.name}${item.message ? `: ${item.message.slice(0, 120)}` : ""}`,
         url: `/leads?lead=${id}`,
         tag: `web-${item.id}`,
+        source: "portal",
       });
     }
   }

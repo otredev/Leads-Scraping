@@ -52,7 +52,7 @@ Cuando cambie el código del portal: `cd portal && npm run deploy`. Aplica antes
 
 ```bash
 cd portal
-cp .dev.vars.example .dev.vars           # pon un PORTAL_SECRET de pruebas
+cp .dev.vars.example .dev.vars           # pon un PORTAL_SECRET y un ADMIN_PASSWORD de pruebas
 npm run db:migrate:local
 npm run dev                              # http://localhost:8787
 ```
@@ -87,10 +87,30 @@ Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y 
 - Tu app recoge todo con `GET /api/web?after=<seq>&owner=<cuenta>` (la primera cuenta añade `&default=1` para lo que no es de ningún referido) junto con las visitas por código.
 - Migración `0006_referrals.sql`. Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y publica).
 
+## Tu panel de avisos (`/admin`)
+
+Una página solo para ti, que puedes instalar en el móvil, con la lista de avisos: **mensajes** de clientes, **formularios** de tu web, **clientes** (primer acceso al portal, propuestas aceptadas y contratos firmados), **solicitudes de referido** y lo que te reenvía tu app (recordatorios de tareas, pruebas de notificaciones). Te avisa con **notificaciones push aunque tu app esté apagada**: las envía el propio portal.
+
+1. Crea la contraseña del panel (mínimo 10 caracteres) y publica:
+
+   ```bash
+   npx wrangler secret put ADMIN_PASSWORD
+   npm run deploy
+   ```
+
+2. Abre `https://<tu-portal>/admin` en el móvil y entra con la contraseña.
+3. Instálalo: en Android, menú del navegador → **Instalar aplicación**; en iPhone, **Compartir → Añadir a pantalla de inicio** y ábrelo desde el icono (en iPhone los avisos solo funcionan así).
+4. Pulsa **Activar notificaciones** y, para comprobarlo, **Enviar prueba**.
+
+- Al abrir la lista, los avisos nuevos se resaltan y quedan leídos. Se guardan los últimos 1000.
+- La sesión dura 180 días. Si cambias la contraseña (`wrangler secret put ADMIN_PASSWORD` otra vez), se cierran todas las sesiones. Tras 5 intentos fallidos desde la misma IP hay que esperar 15 minutos.
+- Las claves push (VAPID) del panel se generan solas la primera vez y se guardan en la tabla `admin_meta`. Tu app reenvía sus avisos con `POST /api/admin/notify` `{ kind?, title, body?, tag? }`.
+- Migración `0007_admin.sql` (tablas `admin_notifications`, `admin_push`, `admin_meta` y `admin_attempts`).
+
 ## Seguridad
 
 - Cada cliente tiene un enlace con un token aleatorio. El portal solo guarda su hash, no el token.
 - Puedes renovar el enlace (el anterior deja de funcionar) o desactivar el portal desde la ficha del cliente.
 - La API de publicación exige `PORTAL_SECRET`. Las páginas no se indexan en buscadores y no envían el enlace a otras webs (sin Referer).
 - Los formularios (aceptaciones y mensajes) solo se admiten desde el propio portal (CSP `form-action 'self'` y cabecera `Sec-Fetch-Site`). El HTML escrito a mano en los documentos se muestra como texto.
-- No usa JavaScript ni cookies propias (Cloudflare puede poner su cookie técnica de seguridad `__cf_bm`).
+- Las páginas de clientes no usan cookies propias (Cloudflare puede poner su cookie técnica de seguridad `__cf_bm`). Solo el panel `/admin` usa una cookie de sesión (`portal_admin`, HttpOnly, limitada a `/admin`).

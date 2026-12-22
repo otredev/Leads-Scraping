@@ -1,5 +1,7 @@
 # Copia este fichero como .dev.vars para probar en local (npm run dev).
 # Debe coincidir con PORTAL_SECRET en el .env.local de tu app.
 PORTAL_SECRET=cambia-esto-por-un-secreto-largo
+# Contraseña del panel de avisos /admin (mínimo 10 caracteres).
+ADMIN_PASSWORD=cambia-esta-clave
 # Webs que pueden enviar formularios y visitas en local (sustituye a la de wrangler.jsonc).
 WEB_ORIGINS=http://localhost:8765,https://otredev.pages.dev

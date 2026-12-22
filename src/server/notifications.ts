@@ -26,9 +26,32 @@ export function getNotifier(id: string): { module: NotifierModule; notifier: Not
   return { module: mod, notifier: cache.get(key)! };
 }
 
-/** Envía un mensaje por todos los canales. Devuelve cuántos avisos salieron. */
+/**
+ * Reenvía el aviso al panel de avisos del portal (/admin), que lo guarda y lo manda
+ * por push a tu móvil. Solo lo que no sale del propio portal (recordatorios de tareas,
+ * pruebas…): de lo demás ya avisa el portal al momento.
+ */
+async function forwardToPortal(message: NotificationMessage) {
+  if (message.source === "portal") return 0;
+  const { portalConfig, portalFetch } = await import("./portal");
+  if (!portalConfig().configured) return 0;
+  try {
+    const res = await portalFetch("/admin/notify", {
+      method: "POST",
+      body: JSON.stringify({ kind: "app", title: message.title, body: message.body, tag: message.tag }),
+    });
+    // 404: el portal publicado aún no tiene el panel (npm run deploy en la carpeta portal).
+    if (!res.ok) return 0;
+    return ((await res.json()) as { sent?: number }).sent ?? 0;
+  } catch (err) {
+    console.error(`[notificaciones] portal: ${(err as Error).message}`);
+    return 0;
+  }
+}
+
+/** Envía un mensaje por todos los canales (y al panel del portal). Devuelve cuántos avisos salieron. */
 export async function notifyAll(message: NotificationMessage) {
-  let sent = 0;
+  let sent = await forwardToPortal(message);
   for (const m of notifiers) {
     try {
       sent += (await getNotifier(m.id)!.notifier.send(message)).sent;
@@ -39,8 +62,10 @@ export async function notifyAll(message: NotificationMessage) {
   return sent;
 }
 
-/** ¿Hay algún destinatario en algún canal? */
+/** ¿Hay algún destinatario en algún canal? (Con el portal conectado, su panel de avisos siempre cuenta.) */
 export async function hasSubscribers() {
+  const { portalConfig } = await import("./portal");
+  if (portalConfig().configured) return true;
   for (const m of notifiers) {
     if ((await getNotifier(m.id)!.notifier.listSubscribers()).length) return true;
   }

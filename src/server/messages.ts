@@ -84,6 +84,7 @@ async function doSync(key: string) {
         body: last.body.slice(0, 140),
         url: `/mensajes?cliente=${clientId}`,
         tag: `msg-${clientId}`,
+        source: "portal",
       }).catch(() => 0);
     }
   }

@@ -14,6 +14,11 @@ export interface NotificationMessage {
   url?: string;
   /** Agrupa avisos: uno nuevo con la misma etiqueta sustituye al anterior. */
   tag?: string;
+  /**
+   * "portal": el aviso es de algo que pasó en el portal (mensaje, aceptación, formulario
+   * de tu web). El portal ya te lo avisó en su panel /admin, así que no se le reenvía.
+   */
+  source?: "portal";
 }
 
 /** Un destinatario del canal: un navegador, un chat… */

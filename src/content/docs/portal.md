@@ -43,6 +43,19 @@ Pulsar el **nombre de tu negocio** arriba a la izquierda lleva siempre a la pág
 
 Se **actualiza solo**: cada cambio en sus proyectos, hitos, tareas o documentos se publica a los 2 segundos, mientras la app esté encendida. Si algo no se actualiza, pulsa **Publicar ahora**.
 
+## Tu panel de avisos en el móvil
+
+El portal tiene una página solo para ti, **`/admin`**, con la lista de avisos: mensajes de clientes, formularios de tu web, clientes que entran a su portal o aceptan una propuesta, solicitudes de referido y tus recordatorios de tareas. Puedes **instalarla en el móvil** y recibir **notificaciones push aunque la app esté apagada**: las envía el propio portal en cuanto pasa algo. Los recordatorios de tareas sí necesitan la app encendida, porque salen de ella.
+
+Para activarla:
+
+1. En la carpeta `portal`: `npx wrangler secret put ADMIN_PASSWORD` (invéntate una contraseña de 10 caracteres o más) y `npm run deploy`.
+2. Abre la dirección de tu portal con `/admin` al final en el móvil y entra.
+3. Instálala: en Android, menú del navegador → **Instalar aplicación**; en iPhone, **Compartir → Añadir a pantalla de inicio**, y ábrela desde el icono.
+4. Pulsa **Activar notificaciones**.
+
+Con las notificaciones activadas, **Enviar prueba** te manda un aviso para comprobar que llegan al móvil.
+
 ## Privacidad
 
-Al portal solo se envía lo marcado como visible. Tus notas, horas, hitos internos y el resto del CRM no salen de tu equipo. El portal no guarda el enlace del cliente, solo una huella cifrada; no lo indexan los buscadores, no usa cookies propias ni JavaScript.
+Al portal solo se envía lo marcado como visible. Tus notas, horas, hitos internos y el resto del CRM no salen de tu equipo. El portal no guarda el enlace del cliente, solo una huella cifrada; no lo indexan los buscadores y las páginas de clientes no usan cookies propias.

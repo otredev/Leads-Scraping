@@ -3,6 +3,7 @@
  * - Mensajes en vivo: comprueba si hay mensajes nuevos cada pocos segundos mientras
  *   la página está visible, y al instante cuando llega un aviso push.
  * - Notificaciones push: invitación en el inicio y botón para activarlas o desactivarlas en Mensajes.
+ * - Panel de avisos (/admin): activar los push del panel y recargar la lista al llegar uno nuevo.
  * Se sirve en /portal.js; el service worker, en /sw.js.
  */
 export const CLIENT_JS = `"use strict";
@@ -300,6 +301,125 @@ export const CLIENT_JS = `"use strict";
   // Un aviso recibido con la página abierta: traer los mensajes nuevos ya.
   navigator.serviceWorker.addEventListener("message", (e) => {
     if (e.data && e.data.type === "portal:refresh") poll();
+  });
+})();
+(() => {
+  // ── Panel de avisos (/admin): notificaciones push y lista que se actualiza sola ──
+  if (!/^\\/admin(\\/|$)/.test(location.pathname)) return;
+  const top = document.querySelector(".top");
+  if (top) {
+    const mark = () => top.classList.toggle("scrolled", scrollY > 8);
+    addEventListener("scroll", mark, { passive: true });
+    mark();
+  }
+  if ("clearAppBadge" in navigator) navigator.clearAppBadge().catch(() => {});
+
+  // Si llega un aviso nuevo con la lista abierta, se recarga.
+  const list = document.querySelector("[data-admin-list]");
+  const latest = list ? Number(list.getAttribute("data-latest") || 0) : -1;
+  let checking = false;
+  async function check() {
+    if (!list || checking || document.visibilityState !== "visible") return;
+    checking = true;
+    try {
+      const res = await fetch("/admin/estado.json", { credentials: "same-origin", cache: "no-store" });
+      if (res.status === 401) return location.assign("/admin/entrar");
+      const data = res.ok ? await res.json() : null;
+      if (data && data.latest > latest && scrollY < 200) location.reload();
+    } catch (e) {
+      /* sin conexión: se reintenta */
+    } finally {
+      checking = false;
+    }
+  }
+  if (list) {
+    setInterval(check, 30000);
+    document.addEventListener("visibilitychange", check);
+  }
+
+  const card = document.querySelector("[data-admin-push]");
+  const key = card && card.getAttribute("data-key");
+  if (!card || !key) return;
+  const status = card.querySelector("[data-push-status]");
+  const button = card.querySelector("[data-push-toggle]");
+  const test = card.querySelector("[data-push-test]");
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const show = (text, label, testable) => {
+    card.hidden = false;
+    status.textContent = text;
+    button.hidden = !label;
+    if (label) button.textContent = label;
+    if (test) test.hidden = !testable;
+  };
+  if (!supported) {
+    show(ios && !standalone
+      ? "En iPhone o iPad, añade esta página a tu pantalla de inicio (Compartir → «Añadir a pantalla de inicio») y ábrela desde allí para activarlas."
+      : "Este navegador no admite notificaciones push.");
+    return;
+  }
+  const keyBytes = (() => {
+    const b64 = (key + "===".slice((key.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+    return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  })();
+  const sameKey = (sub) => {
+    const k = sub.options && sub.options.applicationServerKey;
+    if (!k) return true;
+    const a = new Uint8Array(k);
+    return a.length === keyBytes.length && a.every((v, i) => v === keyBytes[i]);
+  };
+  const post = (body) => fetch("/admin/push", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  let reg;
+  async function refresh() {
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !sameKey(sub)) {
+      await sub.unsubscribe();
+      sub = Notification.permission === "granted" ? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes }) : null;
+    }
+    if (sub) post(sub.toJSON()).catch(() => {});
+    if (sub) show("Activadas en este dispositivo: te avisaremos de cada novedad aunque tu app esté apagada.", "Desactivar", true);
+    else if (Notification.permission === "denied") show("Las has bloqueado en este navegador. Para recibirlas, permítelas en los ajustes del sitio.");
+    else show("Actívalas para recibir aquí los mensajes, formularios y demás avisos al momento.", "Activar notificaciones");
+  }
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await post({ endpoint: sub.endpoint, remove: true }).catch(() => {});
+        await sub.unsubscribe();
+      } else if ((await Notification.requestPermission()) === "granted") {
+        const fresh = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
+        const res = await post(fresh.toJSON());
+        if (!res.ok) throw new Error("save");
+      }
+      await refresh();
+    } catch (e) {
+      show("No se han podido activar en este navegador. Inténtalo de nuevo más tarde.", "Reintentar");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  const active = (r) =>
+    r.active
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+          const w = r.installing || r.waiting;
+          if (!w) return resolve();
+          w.addEventListener("statechange", () => w.state === "activated" && resolve());
+        });
+  navigator.serviceWorker
+    .register("/sw.js", { scope: "/admin" })
+    .then(async (r) => {
+      reg = r;
+      await active(r);
+      await refresh();
+    })
+    .catch(() => show("No se han podido preparar las notificaciones en este navegador."));
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data && e.data.type === "portal:refresh") check();
   });
 })();
 (() => {

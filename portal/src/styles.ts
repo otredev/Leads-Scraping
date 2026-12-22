@@ -146,12 +146,12 @@ summary:hover { color: var(--fg); }
 .accept { display: flex; flex-direction: column; gap: 14px; }
 .accept label { display: flex; flex-direction: column; gap: 6px; }
 .accept label > span:first-child { font-size: 13px; font-weight: 500; color: var(--fg-2); }
-.accept input[type="text"], .accept input[name="name"], .accept textarea, .accept select {
+.accept input[type="text"], .accept input[type="password"], .accept input[name="name"], .accept textarea, .accept select {
   width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font-size: 14px;
   transition: border-color .15s, box-shadow .15s;
 }
 .accept input:focus, .accept textarea:focus, .accept select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
-.accept input[name="name"], .accept select { min-height: 40px; }
+.accept input[name="name"], .accept input[type="password"], .accept select { min-height: 40px; }
 .accept select { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
@@ -298,6 +298,28 @@ body:has(.fab) .wrap { padding-bottom: 104px; }
 .refs li > span:first-child { display: flex; flex-direction: column; min-width: 0; }
 .refs strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* ── Panel de avisos (/admin) ── */
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px; margin: 0 -2px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg-2); font-size: 13px; font-weight: 500; text-decoration: none; }
+.chip:hover { border-color: var(--line-strong); color: var(--fg); }
+.chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+.chip-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--primary-fg); color: var(--primary); font-size: 11px; font-weight: 700; text-align: center; }
+.chip:not(.on) .chip-count { background: var(--primary); color: var(--primary-fg); }
+.notes { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--card-shadow); overflow: hidden; }
+.note { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-top: 1px solid var(--line); }
+.note:first-child { border-top: 0; }
+.note-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.note-title { font-weight: 500; color: var(--fg); overflow-wrap: anywhere; }
+.note-body { color: var(--fg-2); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.note.unread { background: var(--surface-2); }
+.note.unread .note-title { font-weight: 650; }
+.note.unread::before { content: ""; position: absolute; left: 7px; top: 22px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+.admin-login { text-align: left; }
+.admin-login .push-icon { align-self: flex-start; }
+.top form { margin: 0; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; }
+
 @media (max-width: 520px) {
   h1 { font-size: 24px; }
   .top { padding: 14px 16px; margin-bottom: 18px; }
@@ -309,6 +331,7 @@ body:has(.fab) .wrap { padding-bottom: 104px; }
   .push-text { flex-basis: calc(100% - 54px); }
   .push-actions { flex-basis: 100%; }
   .push-actions .btn { flex: 1; }
+  .note { padding: 12px 16px; }
   .fab { height: 56px; width: 56px; padding: 0; justify-content: center; }
   .fab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .fab-dot { top: 10px; right: 11px; }

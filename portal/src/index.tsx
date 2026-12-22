@@ -15,6 +15,8 @@
  * - /r/<código>           enlace corto de un referido (lleva a tu web con ?ref=<código>)
  * - /w/*                  formularios de tu web (contacto, solicitud de referido) y visitas de
  *                         cada enlace; solo desde los orígenes de WEB_ORIGINS (CORS)
+ * - /admin               tu panel de avisos (contraseña ADMIN_PASSWORD): mensajes, formularios,
+ *                         clientes y referidos, con push al móvil aunque tu app esté apagada
  * - /api/*                API privada para que tu app publique (Bearer PORTAL_SECRET)
  *
  * El portal no conoce tu CRM: solo guarda el último snapshot que publica tu app.
@@ -34,8 +36,9 @@ import { ConsentPage } from "./consent";
 import { MESSAGE_MAX_LENGTH, MESSAGES_PAGE, MessagesPage, messageMeta, type PortalMessage } from "./messages";
 import { ReferrerPage } from "./referrers";
 import type { ReferrerSnapshot, WebInbound } from "../../src/core/referrals";
+import { admin, notifyAdmin, parseNotice, type AdminBindings, type AdminNotice } from "./admin";
 
-type Env = {
+type Env = AdminBindings & {
   DB: D1Database;
   PORTAL_SECRET: string;
   /** Webs que pueden enviar formularios y visitas (separadas por comas; admite https://*.dominio.com). */
@@ -145,6 +148,10 @@ app.use("/p/*", async (c, next) => {
 
 type Ctx = Context<{ Bindings: Env }>;
 
+/** Aviso para tu panel /admin (y push a tu móvil), sin retrasar la respuesta. */
+const tellAdmin = (c: Ctx, notice: AdminNotice) =>
+  c.executionCtx.waitUntil(notifyAdmin(c.env.DB, new URL(c.req.url).origin, notice).catch((err: Error) => console.error(`[admin] ${err.message}`)));
+
 /**
  * Solo formularios enviados desde el propio portal. Los navegadores mandan
  * Sec-Fetch-Site siempre; Origin llega como "null" por la política no-referrer,
@@ -210,10 +217,12 @@ app.post("/p/:token/consent", bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
   const name = cleanName(snap.client.contactName ?? snap.client.name) || snap.client.name;
   const back = (q: string) => c.redirect(`${next}?consent=${q}`, 303);
   if (form.agree !== "1") return back("casilla");
-  const { version } = await consentState(c, snap);
-  await c.env.DB.prepare("INSERT OR IGNORE INTO consents (client_id, version, name, accepted_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?)")
+  const { version, updated } = await consentState(c, snap);
+  const saved = await c.env.DB.prepare("INSERT OR IGNORE INTO consents (client_id, version, name, accepted_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(snap.client.id, version, name, new Date().toISOString(), clientIp(c), clientUa(c))
     .run();
+  // Solo la primera vez (no cuando acepta unas condiciones actualizadas).
+  if (saved.meta.changes && !updated) tellAdmin(c, { kind: "client", title: `${snap.client.name} ha entrado en su portal`, body: "Ha aceptado las condiciones.", tag: `client-${snap.client.id}` });
   return c.redirect(next, 303);
 });
 
@@ -256,6 +265,7 @@ app.post("/p/:token/mensajes", bodyLimit({ maxSize: 16 * 1024 }), (c) => {
     await c.env.DB.prepare("INSERT INTO messages (id, client_id, author, body, project_id, project_name, created_at) VALUES (?, ?, 'client', ?, ?, ?, ?)")
       .bind(crypto.randomUUID(), snap.client.id, body, project?.id ?? null, project?.name ?? null, new Date().toISOString())
       .run();
+    tellAdmin(c, { kind: "message", title: `Mensaje de ${snap.client.name}${project ? ` · ${project.name}` : ""}`, body, tag: `msg-${snap.client.id}` });
     return back("ok=1");
   });
 });
@@ -371,9 +381,16 @@ app.post("/p/:token/d/:docId/accept", bodyLimit({ maxSize: 8 * 1024 }), (c) => {
     const name = cleanName(form.name);
     if (name.length < 3) return back("?error=nombre");
     if (form.agree !== "1") return back("?error=casilla");
-    await c.env.DB.prepare("INSERT OR IGNORE INTO acceptances (client_id, doc_id, sent_at, name, accepted_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    const saved = await c.env.DB.prepare("INSERT OR IGNORE INTO acceptances (client_id, doc_id, sent_at, name, accepted_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .bind(snap.client.id, doc.id, doc.acceptable.sentAt, name, new Date().toISOString(), clientIp(c), clientUa(c))
       .run();
+    if (saved.meta.changes)
+      tellAdmin(c, {
+        kind: "client",
+        title: `${doc.type === "contract" ? "Contrato firmado" : "Propuesta aceptada"}: ${doc.title}`,
+        body: `${name} · ${snap.client.name}`,
+        tag: `doc-${doc.id}`,
+      });
     return back("?ok=1");
   });
 });
@@ -548,9 +565,19 @@ async function inbound(c: Ctx, kind: WebInbound["kind"]) {
     ...(oneLine(body.page, 300) ? { page: oneLine(body.page, 300) } : {}),
     ...(typeof body.lang === "string" && /^[a-z]{2}$/.test(body.lang) ? { lang: body.lang } : {}),
   };
+  const id = crypto.randomUUID();
   await c.env.DB.prepare("INSERT INTO web_inbound (id, owner, kind, ref, data, sender, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), referrer?.owner ?? null, kind, referrer ? refCode : null, JSON.stringify(data), sender, new Date().toISOString())
+    .bind(id, referrer?.owner ?? null, kind, referrer ? refCode : null, JSON.stringify(data), sender, new Date().toISOString())
     .run();
+  const who = [data.company, data.name].filter(Boolean).join(" · ");
+  const reach = [data.email, data.phone].filter(Boolean).join(" · ");
+  const lines = [kind === "contact" ? who : reach, kind === "contact" ? reach : "", data.service ? `Servicio: ${data.service}` : "", data.message ?? ""];
+  tellAdmin(
+    c,
+    kind === "contact"
+      ? { kind: "form", title: `Nuevo contacto desde tu web${referrer ? ` · referido por ${referrer.snap.name}` : ""}`, body: lines.filter(Boolean).join("\n"), tag: `web-${id}` }
+      : { kind: "referral", title: `Quiere ser referido: ${name}`, body: lines.filter(Boolean).join("\n"), tag: `ref-${id}` },
+  );
   return c.json({ ok: true });
 }
 
@@ -581,9 +608,24 @@ api.use("*", async (c, next) => {
 });
 
 /** Tablas que crean las migraciones: si falta alguna, no se aplicaron (npm run db:migrate:remote). */
-const REQUIRED_TABLES = ["portals", "site", "acceptances", "consents", "messages", "message_seen", "push_subscriptions", "referrers", "referral_visits", "web_inbound"];
+const REQUIRED_TABLES = [
+  "portals",
+  "site",
+  "acceptances",
+  "consents",
+  "messages",
+  "message_seen",
+  "push_subscriptions",
+  "referrers",
+  "referral_visits",
+  "web_inbound",
+  "admin_notifications",
+  "admin_push",
+  "admin_meta",
+  "admin_attempts",
+];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 5;
+const PORTAL_BUILD = 6;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
@@ -790,7 +832,23 @@ api.get("/web", async (c) => {
   });
 });
 
+// ── Tu panel de avisos ──
+
+/**
+ * Aviso que te reenvía tu app (recordatorios de tareas…): { kind?, title, body?, tag? }.
+ * Lo que pasa en el portal (mensajes, formularios…) ya lo avisa el propio portal.
+ */
+api.post("/admin/notify", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+  const notice = parseNotice(await c.req.json().catch(() => undefined));
+  if (!notice) return c.json({ error: "Aviso no válido" }, 400);
+  const { sent } = await notifyAdmin(c.env.DB, new URL(c.req.url).origin, notice);
+  return c.json({ ok: true, sent });
+});
+
 app.route("/api", api);
+// La dirección del panel es /admin (los avisos push abren /admin/).
+app.get("/admin/", (c) => c.redirect(`/admin${new URL(c.req.url).search}`, 301));
+app.route("/admin", admin);
 
 app.notFound((c) => (c.req.path.startsWith("/api/") ? c.json({ error: "No encontrado" }, 404) : c.html(<NotFoundPage />, 404)));
 app.onError((err, c) => {

@@ -738,6 +738,7 @@ export async function syncAcceptances({ force = false } = {}) {
       body: `${a.name} lo ha aceptado en el portal.`,
       url: `/documentos/${doc.id}`,
       tag: `doc-${doc.id}`,
+      source: "portal",
     }).catch(() => 0);
   }
   return { updated };

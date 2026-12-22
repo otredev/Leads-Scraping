@@ -51,7 +51,23 @@ function nextMilestone(p: PortalProject) {
 
 // ── Piezas ──
 
-export function Layout({ title, children, brand, token }: { title: string; children: Child; brand?: string; token?: string }) {
+export function Layout({
+  title,
+  children,
+  brand,
+  token,
+  manifest,
+  appleIcon,
+}: {
+  title: string;
+  children: Child;
+  brand?: string;
+  token?: string;
+  /** Manifiesto propio (el panel de avisos); por defecto, el del portal del cliente. */
+  manifest?: string;
+  appleIcon?: string;
+}) {
+  const manifestHref = manifest ?? (token ? `/p/${token}/manifest.webmanifest` : undefined);
   return (
     <html lang="es">
       <head>
@@ -63,7 +79,8 @@ export function Layout({ title, children, brand, token }: { title: string; child
         <title>{brand ? `${title} · ${brand}` : title}</title>
         <link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href={`/portal.css?v=${CSS_VERSION}`} />
-        {token && <link rel="manifest" href={`/p/${token}/manifest.webmanifest`} />}
+        {manifestHref && <link rel="manifest" href={manifestHref} />}
+        {appleIcon && <link rel="apple-touch-icon" href={appleIcon} />}
         <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
         <script src={`/portal.js?v=${CLIENT_JS_VERSION}`} defer />
