@@ -141,7 +141,7 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
             <Field label="Dirección" className="sm:col-span-2" hint="Completa (calle, CP y ciudad): aparece en facturas y contratos">
               <input className="input" value={draft.address ?? ""} onChange={set("address")} />
             </Field>
-            <Field label="NIF / CIF" hint="Necesario para emitirle facturas">
+            <Field label="NIF / ID fiscal" hint="Obligatorio para facturar desde España; en otros países, opcional">
               <input className="input" value={draft.taxId ?? ""} onChange={set("taxId")} maxLength={30} autoComplete="off" />
             </Field>
             <Field label="Razón social" hint="Si es distinta del nombre">

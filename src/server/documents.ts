@@ -23,6 +23,7 @@ import {
   type Party,
   type Totals,
 } from "@/core/documents";
+import { defaultTax, taxRegion, type TaxRegion } from "@/core/tax";
 import type { Client } from "@/core/clients";
 import type { CrmSettings } from "@/core/crm";
 import { getStore } from "./registry";
@@ -94,7 +95,7 @@ function lines(v: unknown): DocLine[] {
         description,
         quantity: num(l.quantity ?? 1, `Línea ${i + 1}: cantidad`, { min: -1e6, max: 1e6 }),
         unitPrice: num(l.unitPrice ?? 0, `Línea ${i + 1}: precio`),
-        vat: num(l.vat ?? 0, `Línea ${i + 1}: IVA`, { min: 0, max: 100 }),
+        vat: num(l.vat ?? 0, `Línea ${i + 1}: impuesto`, { min: 0, max: 100 }),
       };
     })
     .filter((l): l is DocLine => Boolean(l));
@@ -103,8 +104,9 @@ function lines(v: unknown): DocLine[] {
 // ── Ajustes ──
 
 export async function documentSettings(settings?: CrmSettings): Promise<DocumentSettings & { vat: number; paymentDays: number }> {
-  const s = (settings ?? (await getStore().getSettings())).documents ?? {};
-  return { ...s, vat: s.vat ?? 21, paymentDays: s.paymentDays ?? 30 };
+  const all = settings ?? (await getStore().getSettings());
+  const s = all.documents ?? {};
+  return { ...s, vat: defaultTax(taxRegion(all.portal?.country), s.vat), paymentDays: s.paymentDays ?? 30 };
 }
 
 export async function saveDocumentSettings(raw: unknown) {
@@ -117,10 +119,15 @@ export async function saveDocumentSettings(raw: unknown) {
     if (r[k] === null || r[k] === "") delete next[k];
     else next[k] = num(r[k], label, { min: 0, max });
   };
-  setNum("vat", "IVA", 100);
-  setNum("irpf", "IRPF", 100);
+  setNum("vat", "Impuesto", 100);
+  setNum("irpf", "Retención", 100);
   setNum("paymentDays", "Días de vencimiento", 365);
-  if ("iban" in r) {
+  if ("iban" in r && taxRegion(settings.portal?.country) === "intl") {
+    // Fuera de España: cuenta con routing, Zelle, PayPal, CLABE… en texto libre.
+    const pay = str(r.iban, 300);
+    if (pay) next.iban = pay;
+    else delete next.iban;
+  } else if ("iban" in r) {
     const iban = str(r.iban, 40)?.toUpperCase().replace(/\s/g, "");
     if (iban && !/^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(iban)) throw bad("IBAN no válido");
     if (iban) next.iban = iban.replace(/(.{4})/g, "$1 ").trim();
@@ -160,6 +167,15 @@ export async function listEvents(opts: { docId?: string; limit?: number } = {}) 
 }
 
 // ── Contexto y partes ──
+
+/** Régimen de un documento: el fijado al enviarlo o emitirlo; en borradores, el de tu país. */
+export function regionOf(doc: Pick<Document, "status" | "region" | "record">, settings: CrmSettings): TaxRegion {
+  if (doc.status !== "draft") {
+    if (doc.region) return doc.region;
+    if (doc.record) return doc.record.qrUrl ? "es" : "intl";
+  }
+  return taxRegion(settings.portal?.country);
+}
 
 function issuerParty(settings: CrmSettings): Party {
   const p = settings.portal ?? {};
@@ -221,7 +237,7 @@ async function context(d: Pick<Document, "clientId" | "projectId" | "number" | "
           },
         }
       : {}),
-    me: { brandName: p.brandName, legalName: p.legalName, taxId: p.taxId, address: p.legalAddress, email: p.email, phone: p.phone, website: p.website, iban: docs.iban },
+    me: { brandName: p.brandName, legalName: p.legalName, taxId: p.taxId, address: p.legalAddress, email: p.email, phone: p.phone, website: p.website, iban: docs.iban, country: p.country },
     doc: { number: d.number, date: d.date, dueDate: d.dueDate, total: docTotals(d).total, currency: d.currency },
     today: today(),
   };
@@ -236,6 +252,7 @@ export interface DocumentView extends Document {
   /** Texto con las variables resueltas (en borradores, con los datos actuales). */
   renderedTitle: string;
   renderedBody: string;
+  region: TaxRegion;
   /** Variables sin dato (solo borradores). */
   missing: string[];
   /** Propuesta enviada con la validez vencida. */
@@ -267,6 +284,7 @@ export async function viewDocument(doc: Document, names?: { clients: Map<string,
   return {
     ...doc,
     ...parties,
+    region: regionOf(doc, await store.getSettings()),
     clientName,
     ...(projectName ? { projectName } : {}),
     totals: docTotals(doc),
@@ -274,7 +292,7 @@ export async function viewDocument(doc: Document, names?: { clients: Map<string,
     renderedBody,
     missing,
     ...(doc.type === "proposal" && doc.status === "sent" && doc.dueDate && doc.dueDate < today() ? { expired: true } : {}),
-    ...(doc.record ? { qrSvg: await qrSvg(doc.record.qrUrl) } : {}),
+    ...(doc.record?.qrUrl ? { qrSvg: await qrSvg(doc.record.qrUrl) } : {}),
   };
 }
 
@@ -438,7 +456,7 @@ export async function updateDocument(id: string, raw: unknown) {
   if ("title" in r) doc.title = str(r.title, 200) ?? doc.title;
   if ("body" in r) doc.body = typeof r.body === "string" ? r.body.slice(0, 50_000) : doc.body;
   if ("lines" in r) doc.lines = lines(r.lines);
-  if ("irpf" in r) doc.irpf = r.irpf === null || r.irpf === "" || r.irpf === 0 ? undefined : num(r.irpf, "IRPF", { min: 0, max: 100 });
+  if ("irpf" in r) doc.irpf = r.irpf === null || r.irpf === "" || r.irpf === 0 ? undefined : num(r.irpf, "Retención", { min: 0, max: 100 });
   if ("date" in r) doc.date = day(r.date) ?? doc.date;
   if ("dueDate" in r) doc.dueDate = day(r.dueDate, "Fecha de vencimiento");
   if ("notes" in r) doc.notes = str(r.notes, 2000);
@@ -461,6 +479,7 @@ async function freeze(doc: Document) {
   const values = variableValues(await context(doc));
   doc.title = renderVariables(doc.title, values);
   doc.body = renderVariables(doc.body, values);
+  doc.region = taxRegion(settings.portal?.country);
   doc.issuer = issuerParty(settings);
   doc.customer = customerParty(client);
 }
@@ -572,14 +591,17 @@ async function issueInvoice(doc: Document): Promise<Document> {
   if (!client) throw notFound("Cliente no encontrado");
   const issuer = issuerParty(settings);
   const customer = customerParty(client);
+  const region = taxRegion(settings.portal?.country);
+  const es = region === "es";
   const missing = [
+    !settings.portal?.country && "tu país",
     !issuer.name && "tu nombre o razón social",
-    !issuer.taxId && "tu NIF",
+    es && !issuer.taxId && "tu NIF",
     !issuer.address && "tu domicilio",
-    !customer.taxId && "el NIF del cliente",
+    es && !customer.taxId && "el NIF del cliente",
     !customer.address && "la dirección del cliente",
   ].filter(Boolean);
-  if (missing.length) throw bad(`Para emitir la factura falta ${missing.join(", ")}. ${!issuer.taxId || !issuer.address || !issuer.name ? "Tus datos están en Ajustes → Portal del cliente → Datos legales. " : ""}${!customer.taxId || !customer.address ? "Los del cliente, en su ficha → Editar." : ""}`.trim());
+  if (missing.length) throw bad(`Para emitir la factura falta ${missing.join(", ")}. ${!settings.portal?.country || (es && !issuer.taxId) || !issuer.address || !issuer.name ? "Tus datos están en Ajustes → Portal del cliente → Datos legales. " : ""}${(es && !customer.taxId) || !customer.address ? "Los del cliente, en su ficha → Editar." : ""}`.trim());
 
   const totals = docTotals(doc);
   const kind = doc.kind ?? "F1";
@@ -595,9 +617,9 @@ async function issueInvoice(doc: Document): Promise<Document> {
     sequence = (last?.seq ?? 0) + 1;
     const number = formatNumber(series, sequence);
     const generatedAt = localDateTimeWithOffset();
-    const input = recordHashInput({ issuerTaxId: issuer.taxId!, number, date, kind, vatTotal: totals.vatTotal, gross: totals.gross, prevHash: chain.lastHash, generatedAt });
+    const input = recordHashInput({ issuerTaxId: issuer.taxId ?? "", number, date, kind, vatTotal: totals.vatTotal, gross: totals.gross, prevHash: chain.lastHash, generatedAt });
     const hash = createHash("sha256").update(input, "utf8").digest("hex").toUpperCase();
-    record = { hash, prevHash: chain.lastHash, generatedAt, input, qrUrl: taxQrUrl({ issuerTaxId: issuer.taxId!, number, date, gross: totals.gross }) };
+    record = { hash, prevHash: chain.lastHash, generatedAt, input, ...(es ? { qrUrl: taxQrUrl({ issuerTaxId: issuer.taxId!, number, date, gross: totals.gross }) } : {}) };
     return { lastHash: hash, last: { ...chain.last, [series]: { seq: sequence, date } } };
   });
 

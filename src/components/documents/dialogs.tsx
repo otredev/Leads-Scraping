@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DOC_TYPES, type DocTemplate, type DocType, type Document, type DocumentSettings } from "@/core/documents";
+import { TAX_LABELS, defaultTax, taxRegion } from "@/core/tax";
 import { api, postJson, useData } from "../data/DataProvider";
 import { Dialog, Field } from "../clients/Dialog";
 import { LinesEditor, VariablePicker, fromDraft, insertAtCursor, toDraft, type LineDraft } from "./parts";
@@ -137,12 +138,14 @@ export function NewDocumentDialog({ type: initialType, clientId: initialClient, 
   );
 }
 
-/** IVA, IRPF, vencimiento, IBAN y pie de factura por defecto. */
+/** Impuesto, retención, vencimiento, datos de pago y pie de factura por defecto. */
 export function DocumentSettingsDialog({ onClose }: { onClose(): void }) {
   const { settings, patchSettings } = useData();
   const s: DocumentSettings = settings?.documents ?? {};
+  const region = taxRegion(settings?.portal?.country);
+  const es = region === "es";
   const [d, setD] = useState({
-    vat: String(s.vat ?? 21),
+    vat: String(defaultTax(region, s.vat)),
     irpf: s.irpf?.toString() ?? "",
     paymentDays: String(s.paymentDays ?? 30),
     iban: s.iban ?? "",
@@ -168,7 +171,7 @@ export function DocumentSettingsDialog({ onClose }: { onClose(): void }) {
   return (
     <Dialog
       title="Ajustes de documentos"
-      description="Tus datos (titular, NIF, domicilio) se toman de Ajustes → Portal del cliente → Datos legales."
+      description="Tus datos (titular, domicilio, país…) se toman de Ajustes → Portal del cliente → Datos legales."
       onClose={onClose}
       busy={busy}
       footer={
@@ -188,17 +191,21 @@ export function DocumentSettingsDialog({ onClose }: { onClose(): void }) {
             {error}
           </p>
         )}
-        <Field label="IVA por defecto (%)">
+        <Field label={`${TAX_LABELS[region].tax} por defecto (%)`} hint={es ? undefined : "0 si no cobras impuestos"}>
           <input className="input" inputMode="decimal" value={d.vat} onChange={set("vat")} />
         </Field>
-        <Field label="Retención IRPF (%)" hint="15 % general, 7 % nuevos autónomos; vacío si no aplica">
+        <Field label={`${TAX_LABELS[region].withholding} (%)`} hint={es ? "15 % general, 7 % nuevos autónomos; vacío si no aplica" : "Vacío si no aplica"}>
           <input className="input" inputMode="decimal" value={d.irpf} onChange={set("irpf")} placeholder="—" />
         </Field>
         <Field label="Vencimiento (días)">
           <input className="input" inputMode="numeric" value={d.paymentDays} onChange={set("paymentDays")} />
         </Field>
-        <Field label="IBAN para cobrar" className="sm:col-span-3">
-          <input className="input" value={d.iban} onChange={set("iban")} placeholder="ES00 0000 0000 0000 0000 0000" autoComplete="off" />
+        <Field
+          label={es ? "IBAN para cobrar" : "Cómo te pagan"}
+          hint={es ? undefined : "Cuenta y routing, CLABE, Zelle, PayPal… Sale en tus facturas y contratos."}
+          className="sm:col-span-3"
+        >
+          <input className="input" value={d.iban} onChange={set("iban")} placeholder={es ? "ES00 0000 0000 0000 0000 0000" : "Zelle: pagos@tunegocio.com"} autoComplete="off" />
         </Field>
         <Field label="Pie de factura" hint="Opcional: condiciones de pago, inscripción registral, exenciones…" className="sm:col-span-3">
           <textarea className="input min-h-20 resize-y" value={d.invoiceFooter} onChange={set("invoiceFooter")} maxLength={1000} />
@@ -299,7 +306,7 @@ export function TemplateForm({ template, type: initialType, onClose, onSaved }: 
         </div>
         <div className="flex flex-col gap-1.5 sm:col-span-3">
           <span className="label">Líneas por defecto</span>
-          <LinesEditor lines={lines} onChange={setLines} defaultVat={settings?.documents?.vat ?? 21} currency="EUR" />
+          <LinesEditor lines={lines} onChange={setLines} defaultVat={defaultTax(taxRegion(settings?.portal?.country), settings?.documents?.vat)} currency={settings?.finance?.currency ?? "EUR"} region={taxRegion(settings?.portal?.country)} />
           <span className="hint">Si no pones líneas y el proyecto tiene presupuesto, se añade una línea con él.</span>
         </div>
         <Field label="Notas al pie" className="sm:col-span-3">

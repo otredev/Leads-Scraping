@@ -2,10 +2,11 @@
 
 import { useMemo } from "react";
 import { docTypeLabel, formatAmount, longDate, type DocumentSettings, type Party } from "@/core/documents";
+import { TAX_LABELS, paymentText, showsTax, type TaxRegion } from "@/core/tax";
 import { renderMarkdown } from "@/lib/markdown";
 import type { DocumentView } from "@/server/documents";
 
-function PartyBlock({ label, party }: { label: string; party?: Party }) {
+function PartyBlock({ label, party, region }: { label: string; party?: Party; region: TaxRegion }) {
   return (
     <div className="min-w-0">
       <p className="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{label}</p>
@@ -13,7 +14,9 @@ function PartyBlock({ label, party }: { label: string; party?: Party }) {
         <div className="text-[13px] leading-relaxed">
           <p className="font-semibold text-fg">{party.name}</p>
           {party.tradeName && <p>{party.tradeName}</p>}
-          {party.taxId && <p>NIF: {party.taxId}</p>}
+          {party.taxId && <p>
+              {TAX_LABELS[region].taxId}: {party.taxId}
+            </p>}
           {party.address && <p className="whitespace-pre-line">{party.address}</p>}
           {[party.email, party.phone].filter(Boolean).length > 0 && <p>{[party.email, party.phone].filter(Boolean).join(" · ")}</p>}
         </div>
@@ -31,6 +34,8 @@ function PartyBlock({ label, party }: { label: string; party?: Party }) {
 export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?: DocumentSettings }) {
   const html = useMemo(() => (doc.renderedBody.trim() ? renderMarkdown(doc.renderedBody) : ""), [doc.renderedBody]);
   const t = doc.totals;
+  const L = TAX_LABELS[doc.region];
+  const withTax = showsTax(doc.region, doc.lines);
   const isInvoice = doc.type === "invoice";
   const money = (n: number) => formatAmount(n, doc.currency);
   const label = isInvoice ? (doc.kind === "R4" ? "Factura rectificativa" : "Factura") : docTypeLabel(doc.type);
@@ -63,8 +68,8 @@ export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?:
       </header>
 
       <div className="mb-8 grid grid-cols-1 gap-6 sm:grid-cols-2 print:grid-cols-2">
-        <PartyBlock label={isInvoice ? "Emisor" : "De"} party={doc.issuer} />
-        <PartyBlock label={isInvoice ? "Cliente" : "Para"} party={doc.customer} />
+        <PartyBlock label={isInvoice ? "Emisor" : "De"} party={doc.issuer} region={doc.region} />
+        <PartyBlock label={isInvoice ? "Cliente" : "Para"} party={doc.customer} region={doc.region} />
       </div>
 
       {doc.rectifies && (
@@ -83,7 +88,7 @@ export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?:
                 <th className="py-2 pr-3 font-semibold">Concepto</th>
                 <th className="px-3 py-2 text-right font-semibold">Cant.</th>
                 <th className="px-3 py-2 text-right font-semibold">Precio</th>
-                <th className="px-3 py-2 text-right font-semibold">IVA</th>
+                {withTax && <th className="px-3 py-2 text-right font-semibold">{L.tax}</th>}
                 <th className="py-2 pl-3 text-right font-semibold">Importe</th>
               </tr>
             </thead>
@@ -93,26 +98,28 @@ export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?:
                   <td className="py-2 pr-3 whitespace-pre-line">{l.description}</td>
                   <td className="px-3 py-2 text-right">{l.quantity.toLocaleString("es")}</td>
                   <td className="px-3 py-2 text-right">{money(l.unitPrice)}</td>
-                  <td className="px-3 py-2 text-right">{l.vat} %</td>
+                  {withTax && <td className="px-3 py-2 text-right">{l.vat} %</td>}
                   <td className="py-2 pl-3 text-right">{money(l.quantity * l.unitPrice)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <dl className="mt-4 ml-auto grid w-full max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-[13px] tabular-nums">
-            <dt className="text-[#555]">Base imponible</dt>
+            <dt className="text-[#555]">{L.base}</dt>
             <dd className="text-right">{money(t.base)}</dd>
-            {t.vat.map((v) => (
+            {(withTax ? t.vat : []).map((v) => (
               <div key={v.rate} className="contents">
                 <dt className="text-[#555]">
-                  IVA {v.rate} % {t.vat.length > 1 && <span className="text-[#999]">sobre {money(v.base)}</span>}
+                  {L.tax} {v.rate} % {t.vat.length > 1 && <span className="text-[#999]">sobre {money(v.base)}</span>}
                 </dt>
                 <dd className="text-right">{money(v.amount)}</dd>
               </div>
             ))}
             {t.irpf !== 0 && (
               <>
-                <dt className="text-[#555]">Retención IRPF {doc.irpf} %</dt>
+                <dt className="text-[#555]">
+                  {L.withholding} {doc.irpf} %
+                </dt>
                 <dd className="text-right">−{money(t.irpf)}</dd>
               </>
             )}
@@ -129,7 +136,8 @@ export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?:
           <div className="max-w-md space-y-1">
             {settings?.iban && doc.kind !== "R4" && (
               <p>
-                Forma de pago: transferencia a <strong className="text-[#222]">{settings.iban}</strong>
+                {paymentText(doc.region)}
+                <strong className="text-[#222]">{settings.iban}</strong>
               </p>
             )}
             {settings?.invoiceFooter && <p className="whitespace-pre-line">{settings.invoiceFooter}</p>}

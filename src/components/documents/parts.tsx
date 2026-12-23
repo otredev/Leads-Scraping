@@ -2,6 +2,7 @@
 
 import { Braces, Plus, X } from "lucide-react";
 import { VARIABLES, docTotals, formatAmount, statusLabel, type DocLine, type DocStatus, type DocType } from "@/core/documents";
+import { TAX_LABELS, type TaxRegion } from "@/core/tax";
 import { Popover } from "../leads/Popover";
 
 const TONE: Partial<Record<DocStatus, string>> = {
@@ -88,13 +89,16 @@ export function LinesEditor({
   defaultVat,
   irpf,
   currency,
+  region,
 }: {
   lines: LineDraft[];
   onChange(lines: LineDraft[]): void;
   defaultVat: number;
   irpf?: number;
   currency: string;
+  region: TaxRegion;
 }) {
+  const L = TAX_LABELS[region];
   const set = (i: number, k: keyof LineDraft, v: string) => onChange(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   const t = docTotals({ lines: lines.filter((l) => l.description.trim() || n(l.unitPrice)).map(fromDraft), irpf });
   const money = (x: number) => formatAmount(x, currency);
@@ -106,7 +110,7 @@ export function LinesEditor({
           <span>Concepto</span>
           <span className="text-right">Cant.</span>
           <span className="text-right">Precio</span>
-          <span className="text-right">IVA %</span>
+          <span className="text-right">{region === "es" ? "IVA %" : "Imp. %"}</span>
           <span />
         </div>
       )}
@@ -122,7 +126,7 @@ export function LinesEditor({
           />
           <input className="input py-1.5 text-right" inputMode="decimal" value={l.quantity} onChange={(e) => set(i, "quantity", e.target.value)} aria-label="Cantidad" />
           <input className="input py-1.5 text-right" inputMode="decimal" value={l.unitPrice} onChange={(e) => set(i, "unitPrice", e.target.value)} aria-label="Precio unitario" />
-          <input className="input py-1.5 text-right" inputMode="decimal" value={l.vat} onChange={(e) => set(i, "vat", e.target.value)} aria-label="IVA %" />
+          <input className="input py-1.5 text-right" inputMode="decimal" value={l.vat} onChange={(e) => set(i, "vat", e.target.value)} aria-label={`${L.tax} %`} />
           <button type="button" className="btn btn-ghost btn-sm px-1.5" onClick={() => onChange(lines.filter((_, j) => j !== i))} aria-label={`Quitar línea ${i + 1}`}>
             <X className="size-4" aria-hidden />
           </button>
@@ -134,13 +138,13 @@ export function LinesEditor({
         </button>
         {lines.length > 0 && (
           <dl className="grid grid-cols-[auto_auto] gap-x-4 text-[13px] tabular-nums">
-            <dt className="text-muted">Base</dt>
+            <dt className="text-muted">{region === "es" ? "Base" : L.base}</dt>
             <dd className="text-right">{money(t.base)}</dd>
-            <dt className="text-muted">IVA</dt>
+            <dt className="text-muted">{L.tax}</dt>
             <dd className="text-right">{money(t.vatTotal)}</dd>
             {t.irpf !== 0 && (
               <>
-                <dt className="text-muted">IRPF</dt>
+                <dt className="text-muted">{region === "es" ? "IRPF" : L.withholding}</dt>
                 <dd className="text-right">−{money(t.irpf)}</dd>
               </>
             )}

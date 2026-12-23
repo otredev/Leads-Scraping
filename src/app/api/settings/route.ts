@@ -19,7 +19,7 @@ export const GET = handle(async () => {
  *   { templates: MessageTemplate[] }      plantillas de WhatsApp y email
  *   { portal: PortalBrandSettings }       datos de tu negocio en el portal del cliente
  *   { finance: FinanceSettings }          coste de tu hora y moneda de Finanzas
- *   { documents: DocumentSettings }       IVA, IRPF, IBAN y pie de factura
+ *   { documents: DocumentSettings }       impuesto, retención, datos de pago y pie de factura
  */
 export const PATCH = handle(async (request: Request) => {
   const body = await readJson<Record<string, unknown>>(request);

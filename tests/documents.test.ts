@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { docTotals, formatNumber, invoiceSeries, missingVariables, recordHashInput, renderVariables, taxQrUrl } from "@/core/documents";
-import { createDocument, createRectification, deleteDocument, documentAction, updateDocument, verifyChain } from "@/server/documents";
+import { BUILT_IN_TEMPLATES, docTotals, formatNumber, invoiceSeries, missingVariables, recordHashInput, renderVariables, taxQrUrl } from "@/core/documents";
+import { createDocument, createRectification, deleteDocument, documentAction, documentSettings, getDocument, saveDocumentSettings, updateDocument, verifyChain } from "@/server/documents";
 import { createClient } from "@/server/clients";
 import { savePortalBrand } from "@/server/crm";
+import { buildSnapshot } from "@/server/portal";
 import { getStore } from "@/server/registry";
 import { account } from "./helpers";
 
@@ -65,6 +66,21 @@ describe("VeriFactu (cálculos puros)", () => {
   });
 });
 
+describe("plantilla de contrato", () => {
+  it("usa el país de los datos legales y no cita leyes de un país concreto", async () => {
+    const { run } = await account("Contrato");
+    await run(async () => {
+      const { client } = await createClient({ name: "Cliente" });
+      const { body } = BUILT_IN_TEMPLATES.find((t) => t.type === "contract")!;
+      expect(body).not.toMatch(/RGPD|español|NIF/);
+      await savePortalBrand({ brandName: "Estudio", country: "Florida, Estados Unidos" });
+      const doc = await createDocument({ type: "contract", clientId: client.id });
+      await documentAction(doc.id, { action: "send" });
+      expect((await getStore().getDocument(doc.id))!.body).toContain("se rige por las leyes de Florida, Estados Unidos.");
+    });
+  });
+});
+
 describe("facturas (con la app)", () => {
   let run: Awaited<ReturnType<typeof account>>["run"];
   let clientId: string;
@@ -72,7 +88,7 @@ describe("facturas (con la app)", () => {
   beforeAll(async () => {
     run = (await account("Facturas")).run;
     clientId = await run(async () => {
-      await savePortalBrand({ brandName: "Estudio", legalName: "Estudio Pruebas SL", taxId: "B12345678", legalAddress: "Calle Mayor 1, Madrid" });
+      await savePortalBrand({ brandName: "Estudio", legalName: "Estudio Pruebas SL", taxId: "B12345678", legalAddress: "Calle Mayor 1, Madrid", country: "España" });
       return (await createClient({ name: "Cliente SA", taxId: "A87654321", address: "Gran Vía 2, Madrid" })).client.id;
     });
   });
@@ -142,5 +158,39 @@ describe("facturas (con la app)", () => {
     await expect(run(() => updateDocument(id, { title: "Otro" }))).rejects.toMatchObject({ status: 409 });
     await run(() => documentAction(id, { action: "accept", name: "Cliente" }));
     expect((await run(() => getStore().getDocument(id)))!.status).toBe("accepted");
+  });
+});
+
+describe("facturas fuera de España", () => {
+  it("sin NIF, sin QR, sin impuesto por defecto y con la cadena íntegra", async () => {
+    const { run } = await account("Florida");
+    await run(async () => {
+      await savePortalBrand({ brandName: "Estudio", legalName: "Ana Pérez", legalAddress: "1 Main St, Miami" });
+      const client = (await createClient({ name: "Acme LLC", address: "2 Ocean Dr, Miami" })).client;
+      const doc = await createDocument({ type: "invoice", clientId: client.id });
+      await updateDocument(doc.id, { lines: [{ description: "Web", quantity: 1, unitPrice: 1000 }] });
+      // Sin país no se sabe qué factura es: se pide antes de emitir.
+      await expect(documentAction(doc.id, { action: "issue" })).rejects.toThrow(/tu país/);
+
+      await savePortalBrand({ brandName: "Estudio", legalName: "Ana Pérez", legalAddress: "1 Main St, Miami", country: "Florida, Estados Unidos" });
+      expect((await documentSettings()).vat).toBe(0);
+      await saveDocumentSettings({ iban: "Zelle: pagos@estudio.com" });
+      expect((await documentSettings()).iban).toBe("Zelle: pagos@estudio.com");
+
+      const issued = await documentAction(doc.id, { action: "issue" });
+      expect(issued).toMatchObject({ status: "issued", region: "intl", totals: { total: 1000 } });
+      expect(issued.qrSvg).toBeUndefined();
+      expect(issued.record!.qrUrl).toBeUndefined();
+      expect(await verifyChain()).toMatchObject({ ok: true, invoices: 1 });
+
+      const [shown] = (await buildSnapshot((await getStore().getClient(client.id))!)).documents!;
+      expect(shown.region).toBe("intl");
+      expect(shown.qrSvg).toBeUndefined();
+
+      // Lo ya emitido no cambia de régimen si cambias de país.
+      await savePortalBrand({ brandName: "Estudio", legalName: "Ana Pérez", legalAddress: "Calle 1", taxId: "1", country: "España" });
+      expect((await getDocument(doc.id)).region).toBe("intl");
+      await expect(saveDocumentSettings({ iban: "Zelle: x" })).rejects.toThrow(/IBAN/);
+    });
   });
 });

@@ -41,7 +41,7 @@ export async function portalFetch(path: string, init: RequestInit = {}) {
 }
 
 /** Versión del portal que espera esta app (la de portal/src/index.tsx). */
-const PORTAL_BUILD = 9;
+const PORTAL_BUILD = 10;
 
 /** Qué le pasa al portal publicado: código antiguo o migraciones sin aplicar. */
 async function portalDiagnosis(): Promise<string | undefined> {
@@ -130,6 +130,7 @@ export async function publishSite() {
 /** Documentos que ve el cliente: los marcados como visibles que ya no son borradores. */
 async function portalDocuments(clientId: string, settings: CrmSettings): Promise<PortalDocument[]> {
   const [{ renderMarkdown }, docs, QRCode] = await Promise.all([import("@/lib/markdown"), getStore().listDocuments({ clientId }), import("qrcode")]);
+  const { regionOf } = await import("./documents");
   const ds = settings.documents ?? {};
   const out: PortalDocument[] = [];
   for (const d of docs.filter((x) => x.visibleToClient && x.status !== "draft").sort((a, b) => b.date.localeCompare(a.date))) {
@@ -146,6 +147,7 @@ async function portalDocuments(clientId: string, settings: CrmSettings): Promise
       date: d.date,
       ...(d.dueDate ? { dueDate: d.dueDate } : {}),
       currency: d.currency,
+      region: regionOf(d, settings),
       html: d.body.trim() ? renderMarkdown(d.body) : "",
       lines: d.lines,
       totals: { base: t.base, vat: t.vat, irpf: t.irpf, total: t.total },
@@ -154,7 +156,7 @@ async function portalDocuments(clientId: string, settings: CrmSettings): Promise
       ...(d.issuer ? { issuer: d.issuer } : {}),
       ...(d.customer ? { customer: d.customer } : {}),
       ...(d.rectifies ? { rectifies: { number: d.rectifies.number, date: d.rectifies.date } } : {}),
-      ...(d.record ? { qrSvg: await QRCode.toString(d.record.qrUrl, { type: "svg", errorCorrectionLevel: "M", margin: 0 }) } : {}),
+      ...(d.record?.qrUrl ? { qrSvg: await QRCode.toString(d.record.qrUrl, { type: "svg", errorCorrectionLevel: "M", margin: 0 }) } : {}),
       ...(isInvoice && (ds.iban || ds.invoiceFooter) ? { footer: { ...(ds.iban && d.kind !== "R4" ? { iban: ds.iban } : {}), ...(ds.invoiceFooter ? { text: ds.invoiceFooter } : {}) } } : {}),
       ...(d.status === "sent" && d.type !== "invoice" && d.sentAt ? { acceptable: { sentAt: d.sentAt, action: d.type === "contract" ? "Firmar contrato" : "Aceptar propuesta" } } : {}),
       ...(d.acceptance ? { acceptance: { name: d.acceptance.name, at: d.acceptance.at } } : {}),

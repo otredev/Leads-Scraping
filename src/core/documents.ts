@@ -7,10 +7,13 @@
  *   factura) se congela el texto y los datos de las partes.
  * - Las facturas emitidas no se pueden cambiar: se corrigen con una
  *   rectificativa. Cada factura emitida genera un registro encadenado con la
- *   huella SHA-256 del formato de la AEAT (sistema "NO VERI*FACTU") y su QR.
+ *   huella SHA-256 del formato de la AEAT (sistema "NO VERI*FACTU"). El QR tributario
+ *   solo lo llevan las de España (ver src/core/tax.ts).
  *
  * Código puro: lo usan la API, la página, el MCP y el portal.
  */
+
+import type { TaxRegion } from "./tax";
 
 export const DOC_TYPES = [
   { id: "proposal", label: "Propuesta", plural: "Propuestas", prefix: "PRO" },
@@ -54,7 +57,7 @@ export interface DocLine {
   description: string;
   quantity: number;
   unitPrice: number;
-  /** IVA en % (21, 10, 4, 0). */
+  /** Impuesto en % (en España, el IVA: 21, 10, 4, 0). */
   vat: number;
 }
 
@@ -80,7 +83,8 @@ export interface InvoiceRecord {
   generatedAt: string;
   /** Texto exacto sobre el que se calculó la huella (para auditoría). */
   input: string;
-  qrUrl: string;
+  /** QR tributario de la AEAT (solo facturas de España). */
+  qrUrl?: string;
 }
 
 export interface Acceptance {
@@ -115,6 +119,8 @@ export interface Document {
   notes?: string;
   /** Mostrar en el portal del cliente (no aplica a borradores). */
   visibleToClient: boolean;
+  /** Régimen fiscal, fijado al enviar/emitir (en borradores, el de tu país actual). */
+  region?: TaxRegion;
   /** Partes congeladas al enviar/emitir. */
   issuer?: Party;
   customer?: Party;
@@ -154,11 +160,11 @@ export interface DocTemplate {
 }
 
 export interface DocumentSettings {
-  /** IVA por defecto en %. */
+  /** Impuesto por defecto en % (sin valor: 21 en España, 0 fuera). */
   vat?: number;
   /** IRPF por defecto en % (vacío: sin retención). */
   irpf?: number;
-  /** Cuenta para cobrar (aparece en las facturas). */
+  /** IBAN o, fuera de España, los datos para pagarte (aparece en las facturas). */
   iban?: string;
   /** Texto al pie de las facturas (forma de pago, inscripción…). */
   invoiceFooter?: string;
@@ -210,7 +216,7 @@ export function formatAmount(n: number, currency = "EUR") {
 export interface DocContext {
   client: { name: string; contactName?: string; email?: string; phone?: string; address?: string; website?: string; taxId?: string; category?: string };
   project?: { name: string; description?: string; startDate?: string; dueDate?: string; budget?: number; hourlyRate?: number; currency: string; milestones: { title: string; dueAt?: string }[] };
-  me: { brandName?: string; legalName?: string; taxId?: string; address?: string; email?: string; phone?: string; website?: string; iban?: string };
+  me: { brandName?: string; legalName?: string; taxId?: string; address?: string; email?: string; phone?: string; website?: string; iban?: string; country?: string };
   doc: { number?: string; date: string; dueDate?: string; total?: number; currency: string };
   today: string;
 }
@@ -225,7 +231,7 @@ export const VARIABLES: { group: string; items: { key: string; label: string }[]
     items: [
       { key: "cliente.nombre", label: "Nombre o empresa" },
       { key: "cliente.contacto", label: "Persona de contacto" },
-      { key: "cliente.nif", label: "NIF / CIF" },
+      { key: "cliente.nif", label: "NIF o ID fiscal" },
       { key: "cliente.direccion", label: "Dirección" },
       { key: "cliente.email", label: "Email" },
       { key: "cliente.telefono", label: "Teléfono" },
@@ -250,12 +256,13 @@ export const VARIABLES: { group: string; items: { key: string; label: string }[]
     items: [
       { key: "yo.nombre", label: "Nombre comercial" },
       { key: "yo.titular", label: "Titular" },
-      { key: "yo.nif", label: "NIF / CIF" },
+      { key: "yo.nif", label: "NIF o ID fiscal" },
       { key: "yo.direccion", label: "Domicilio" },
+      { key: "yo.pais", label: "País (ley aplicable)" },
       { key: "yo.email", label: "Email" },
       { key: "yo.telefono", label: "Teléfono" },
       { key: "yo.web", label: "Web" },
-      { key: "yo.iban", label: "IBAN" },
+      { key: "yo.iban", label: "IBAN o datos de pago" },
     ],
   },
   {
@@ -293,6 +300,7 @@ export function variableValues(c: DocContext): Record<string, string> {
     "yo.titular": c.me.legalName ?? c.me.brandName ?? "",
     "yo.nif": c.me.taxId ?? "",
     "yo.direccion": c.me.address ?? "",
+    "yo.pais": c.me.country ?? "",
     "yo.email": c.me.email ?? "",
     "yo.telefono": c.me.phone ?? "",
     "yo.web": c.me.website?.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? "",
@@ -418,7 +426,7 @@ Un saludo,
     title: "Contrato de servicios: {proyecto.nombre}",
     builtIn: true,
     lines: [],
-    body: `En la fecha {documento.fecha}, de una parte **{yo.titular}**, con NIF {yo.nif} y domicilio en {yo.direccion} (en adelante, el PRESTADOR), y de otra **{cliente.nombre}**, con NIF {cliente.nif} y domicilio en {cliente.direccion} (en adelante, el CLIENTE), acuerdan:
+    body: `En la fecha {documento.fecha}, de una parte **{yo.titular}**, con identificación fiscal {yo.nif} y domicilio en {yo.direccion} (en adelante, el PRESTADOR), y de otra **{cliente.nombre}**, con identificación fiscal {cliente.nif} y domicilio en {cliente.direccion} (en adelante, el CLIENTE), acuerdan:
 
 ## 1. Objeto
 
@@ -434,7 +442,7 @@ Los plazos pueden ajustarse si el CLIENTE no aporta a tiempo los contenidos o ap
 
 ## 3. Precio y pago
 
-El precio total es de **{proyecto.presupuesto}** (impuestos no incluidos), pagadero un 50 % a la firma y un 50 % a la entrega, mediante transferencia a {yo.iban}.
+El precio total es de **{proyecto.presupuesto}** (impuestos no incluidos), pagadero un 50 % a la firma y un 50 % a la entrega, mediante transferencia u otro medio acordado: {yo.iban}.
 
 ## 4. Cambios
 
@@ -446,7 +454,7 @@ Una vez pagado el precio total, el CLIENTE podrá usar libremente los entregable
 
 ## 6. Confidencialidad y datos
 
-Ambas partes guardarán confidencialidad sobre la información que intercambien. Si el PRESTADOR trata datos personales por cuenta del CLIENTE, lo hará solo para prestar el servicio y conforme al RGPD.
+Ambas partes guardarán confidencialidad sobre la información que intercambien. Si el PRESTADOR trata datos personales por cuenta del CLIENTE, lo hará solo para prestar el servicio y conforme a la normativa de protección de datos aplicable.
 
 ## 7. Resolución
 
@@ -454,7 +462,7 @@ Cualquiera de las partes puede resolver el contrato por incumplimiento de la otr
 
 ## 8. Ley aplicable
 
-Este contrato se rige por la legislación española.
+Este contrato se rige por las leyes de {yo.pais}.
 
 Firmado electrónicamente por ambas partes.`,
   },

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check, Copy, Eye, EyeOff, FileSignature, MoreHorizontal, Printer, Receipt, RotateCcw, Send, Stamp, Trash2, Undo2, X } from "lucide-react";
 import { VARIABLES, docTypeLabel, formatAmount, longDate, type Document } from "@/core/documents";
+import { TAX_LABELS, defaultTax } from "@/core/tax";
 import type { DocEvent, DocumentView } from "@/server/documents";
 import { api, postJson, useData } from "../data/DataProvider";
 import { Dialog, Field } from "../clients/Dialog";
@@ -424,7 +425,7 @@ export function DocumentEditor() {
                   </select>
                 </Field>
                 {isInvoice && (
-                  <Field label="Retención IRPF (%)">
+                  <Field label={`${TAX_LABELS[doc.region].withholding} (%)`}>
                     <input className="input" inputMode="decimal" value={draft.irpf} onChange={(e) => edit("irpf", e.target.value)} placeholder="Sin retención" />
                   </Field>
                 )}
@@ -455,7 +456,8 @@ export function DocumentEditor() {
               <LinesEditor
                 lines={draft.lines}
                 onChange={(l) => edit("lines", l)}
-                defaultVat={settings?.documents?.vat ?? 21}
+                defaultVat={defaultTax(doc.region, settings?.documents?.vat)}
+                region={doc.region}
                 irpf={draft.irpf ? Number(draft.irpf.replace(",", ".")) : undefined}
                 currency={doc.currency}
               />
@@ -502,7 +504,7 @@ export function DocumentEditor() {
             </Card>
 
             {doc.record && (
-              <Card title="Registro de facturación" description="Sistema NO VERI*FACTU: huella SHA-256 encadenada">
+              <Card title="Registro de facturación" description={doc.region === "es" ? "Sistema NO VERI*FACTU: huella SHA-256 encadenada" : "Huella SHA-256 para detectar si alguien altera la factura"}>
                 <dl className="flex flex-col gap-2 text-[12px]">
                   <div>
                     <dt className="text-muted">Huella</dt>
@@ -516,14 +518,16 @@ export function DocumentEditor() {
                     <dt className="text-muted">Generado</dt>
                     <dd className="font-mono">{doc.record.generatedAt}</dd>
                   </div>
-                  <div>
-                    <dt className="text-muted">QR</dt>
-                    <dd className="break-all">
-                      <a href={doc.record.qrUrl} target="_blank" rel="noreferrer" className="underline">
-                        {doc.record.qrUrl.replace(/^https:\/\//, "")}
-                      </a>
-                    </dd>
-                  </div>
+                  {doc.record.qrUrl && (
+                    <div>
+                      <dt className="text-muted">QR</dt>
+                      <dd className="break-all">
+                        <a href={doc.record.qrUrl} target="_blank" rel="noreferrer" className="underline">
+                          {doc.record.qrUrl.replace(/^https:\/\//, "")}
+                        </a>
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </Card>
             )}

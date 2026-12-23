@@ -1,4 +1,5 @@
 import type { PortalDocument, PortalSnapshot } from "../../src/core/portal";
+import { TAX_LABELS, paymentText, showsTax, type TaxRegion } from "../../src/core/tax";
 import { Contact, MessagesFab, Footer, Header, Layout, day, money } from "./pages";
 
 /* Propuestas, contratos y facturas en el portal del cliente. */
@@ -48,7 +49,7 @@ export function DocumentsList({ snap, token }: { snap: PortalSnapshot; token: st
   );
 }
 
-function Party({ label, p }: { label: string; p?: PortalDocument["issuer"] }) {
+function Party({ label, p, region }: { label: string; p?: PortalDocument["issuer"]; region: TaxRegion }) {
   if (!p) return null;
   return (
     <div class="party">
@@ -57,7 +58,9 @@ function Party({ label, p }: { label: string; p?: PortalDocument["issuer"] }) {
         <strong>{p.name}</strong>
       </p>
       {p.tradeName && <p>{p.tradeName}</p>}
-      {p.taxId && <p>NIF: {p.taxId}</p>}
+      {p.taxId && <p>
+          {TAX_LABELS[region].taxId}: {p.taxId}
+        </p>}
       {p.address && <p>{p.address}</p>}
       {[p.email, p.phone].filter(Boolean).length > 0 && <p>{[p.email, p.phone].filter(Boolean).join(" · ")}</p>}
     </div>
@@ -86,6 +89,9 @@ export function DocumentPage({
   const cur = doc.currency;
   const t = doc.totals;
   const isInvoice = doc.type === "invoice";
+  const region = doc.region ?? "es";
+  const L = TAX_LABELS[region];
+  const withTax = showsTax(region, doc.lines);
   const verb = doc.type === "contract" ? "firmado" : "aceptado";
   return (
     <Layout title={doc.title} brand={snap.brand.name} token={token}>
@@ -121,8 +127,8 @@ export function DocumentPage({
             </dl>
           </header>
           <div class="parties">
-            <Party label={isInvoice ? "Emisor" : "De"} p={doc.issuer} />
-            <Party label={isInvoice ? "Cliente" : "Para"} p={doc.customer} />
+            <Party label={isInvoice ? "Emisor" : "De"} p={doc.issuer} region={region} />
+            <Party label={isInvoice ? "Cliente" : "Para"} p={doc.customer} region={region} />
           </div>
           {doc.rectifies && (
             <p class="callout">
@@ -138,7 +144,7 @@ export function DocumentPage({
                     <th>Concepto</th>
                     <th class="num">Cant.</th>
                     <th class="num">Precio</th>
-                    <th class="num">IVA</th>
+                    {withTax && <th class="num">{L.tax}</th>}
                     <th class="num">Importe</th>
                   </tr>
                 </thead>
@@ -148,24 +154,28 @@ export function DocumentPage({
                       <td>{l.description}</td>
                       <td class="num">{l.quantity.toLocaleString("es")}</td>
                       <td class="num">{amount(l.unitPrice, cur)}</td>
-                      <td class="num">{l.vat} %</td>
+                      {withTax && <td class="num">{l.vat} %</td>}
                       <td class="num">{amount(l.quantity * l.unitPrice, cur)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <dl class="totals">
-                <dt>Base imponible</dt>
+                <dt>{L.base}</dt>
                 <dd>{amount(t.base, cur)}</dd>
-                {t.vat.map((v) => (
+                {(withTax ? t.vat : []).map((v) => (
                   <>
-                    <dt>IVA {v.rate} %</dt>
+                    <dt>
+                      {L.tax} {v.rate} %
+                    </dt>
                     <dd>{amount(v.amount, cur)}</dd>
                   </>
                 ))}
                 {t.irpf !== 0 && (
                   <>
-                    <dt>Retención IRPF {doc.irpf} %</dt>
+                    <dt>
+                      {L.withholding} {doc.irpf} %
+                    </dt>
                     <dd>−{amount(t.irpf, cur)}</dd>
                   </>
                 )}
@@ -180,7 +190,8 @@ export function DocumentPage({
               <div>
                 {doc.footer?.iban && (
                   <p>
-                    Forma de pago: transferencia a <strong>{doc.footer.iban}</strong>
+                    {paymentText(region)}
+                    <strong>{doc.footer.iban}</strong>
                   </p>
                 )}
                 {doc.footer?.text && <p class="desc">{doc.footer.text}</p>}

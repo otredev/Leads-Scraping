@@ -123,8 +123,8 @@ export function PortalSettingsCard({ settings }: { settings: CrmSettings }) {
             </p>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="País desde el que trabajas" hint="Decide la legislación aplicable de los textos" className="sm:col-span-2">
-              <input className="input" value={draft.country ?? ""} onChange={set("country")} maxLength={60} placeholder="Estados Unidos" autoComplete="country-name" />
+            <Field label="País desde el que trabajas" hint="Es la ley aplicable en las páginas legales y en tus contratos. En EE. UU., incluye el estado." className="sm:col-span-2">
+              <input className="input" value={draft.country ?? ""} onChange={set("country")} maxLength={60} placeholder="Florida, Estados Unidos" autoComplete="country-name" />
             </Field>
             <Field label="Titular" hint="Nombre y apellidos o razón social">
               <input className="input" value={draft.legalName ?? ""} onChange={set("legalName")} maxLength={120} autoComplete="name" />

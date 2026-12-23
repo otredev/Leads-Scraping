@@ -10,17 +10,17 @@ En [Documentos](/documentos) preparas las **propuestas**, los **contratos** y la
 
 ## Antes de empezar
 
-1. Rellena **tus datos legales** (titular, NIF, domicilio) en [Ajustes → Portal del cliente](/ajustes?seccion=portal#datos-legales). Salen en todos los documentos.
-2. En **Documentos → Ajustes**: IVA por defecto, retención de IRPF si te aplica, días de vencimiento, tu **IBAN** y el pie de factura.
-3. En la ficha de cada cliente, pon su **NIF/CIF**, su dirección completa y, si es una empresa, su razón social. Sin NIF no se puede emitir una factura.
+1. Rellena **tus datos legales** (país, titular, domicilio y, en España, NIF) en [Ajustes → Portal del cliente](/ajustes?seccion=portal#datos-legales). Salen en todos los documentos.
+2. En **Documentos → Ajustes**: impuesto por defecto, retención si te aplica, días de vencimiento, **cómo te pagan** (en España, tu IBAN) y el pie de factura.
+3. En la ficha de cada cliente, pon su dirección completa y, si es una empresa, su razón social. Su **NIF** solo es obligatorio si facturas desde España.
 
 ## Crear un documento
 
 **Nueva propuesta / contrato / factura** → elige cliente, proyecto (opcional) y plantilla. Se crea un **borrador** que se guarda solo mientras escribes:
 
 - **Texto** en Markdown: `## Título`, `**negrita**`, `- lista`.
-- **Variable**: inserta datos que se rellenan solos, como `{cliente.nombre}`, `{cliente.nif}`, `{proyecto.hitos}`, `{proyecto.presupuesto}`, `{yo.iban}` o `{documento.validez}`. La vista previa de la derecha muestra el resultado.
-- **Líneas**: concepto, cantidad, precio e IVA. Si el proyecto tiene presupuesto y la plantilla no trae líneas, se añade una con él.
+- **Variable**: inserta datos que se rellenan solos, como `{cliente.nombre}`, `{cliente.nif}`, `{proyecto.hitos}`, `{proyecto.presupuesto}`, `{yo.iban}`, `{yo.pais}` (la ley aplicable del contrato, de Ajustes → Portal del cliente → Datos legales) o `{documento.validez}`. La vista previa de la derecha muestra el resultado.
+- **Líneas**: concepto, cantidad, precio e impuesto. Si el proyecto tiene presupuesto y la plantilla no trae líneas, se añade una con él.
 - Si falta algún dato, la página lo avisa y en el documento aparece como `[cliente.nif]`. Complétalo en la ficha del cliente, del proyecto o en tus datos, y se actualiza solo.
 
 Mientras es borrador, las variables usan los **datos actuales**. Al enviarlo (o emitir la factura) el texto y los datos de las partes **quedan fijados**: aunque cambies después la ficha del cliente, el documento no cambia.
@@ -46,10 +46,22 @@ La aceptación en el portal es una firma electrónica simple: sirve como prueba 
 - **Emitir factura**: le asigna el siguiente número de su serie (`F2026-0001`, `F2026-0002`…) y la fecha no puede ser futura ni anterior a la última emitida.
 - Una factura emitida **no se puede cambiar ni borrar**. Si hay un error, **Crear rectificativa** (serie `R2026-…`): se crea un borrador con las líneas en negativo para que lo ajustes; al emitirla, la original queda como *Rectificada*.
 - **Marcar cobrada**: puedes registrar el pago en el proyecto para que cuente en [Finanzas](/ayuda/finanzas).
-- Cada factura lleva su **QR tributario** y queda en un **registro encadenado**: una huella SHA-256 calculada como pide la AEAT a partir de sus datos y de la huella de la factura anterior. En la pestaña Facturas verás si el registro está **íntegro** y el **registro de eventos**.
+- Las facturas de España llevan su **QR tributario**. Todas quedan en un **registro encadenado**: una huella SHA-256 calculada con el formato de la AEAT a partir de sus datos y de la huella de la factura anterior. En la pestaña Facturas verás si el registro está **íntegro** y el **registro de eventos**.
 - **PDF**: botón PDF → *Guardar como PDF* en el diálogo de impresión. Sale solo el documento, en A4.
 
-### VeriFactu
+### Fuera de España
+
+El **país** de tus datos legales decide el tipo de factura. Fuera de España:
+
+- No lleva QR tributario y la identificación fiscal, tuya y del cliente, es opcional.
+- Dice *Impuesto*, *Retención*, *ID fiscal* y *Subtotal* en lugar de IVA, IRPF, NIF y base imponible. Si ninguna línea lleva impuesto, no se muestra.
+- En **Cómo te pagan** puedes escribir lo que quieras: cuenta y routing, CLABE, Zelle, PayPal…
+
+Una factura emitida conserva el tipo con el que se emitió, aunque cambies de país.
+
+> Muchos países de Latinoamérica obligan a sus negocios a emitir **factura electrónica** a través de su sistema oficial. Esta app no lo hace: si estás dado de alta en uno de ellos, usa sus facturas solo como documento de cobro.
+
+### VeriFactu (solo España)
 
 Las normas de los programas de facturación (Reglamento VeriFactu, RD 1007/2023) obligan desde el **1 de enero de 2027** a las sociedades y desde el **1 de julio de 2027** al resto, autónomos incluidos. En octubre de 2026 Hacienda anunció que las aplazará a octubre de 2028, pero hasta que se publique en el BOE siguen valiendo esas fechas.
 

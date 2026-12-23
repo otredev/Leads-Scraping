@@ -78,7 +78,9 @@ export interface PortalDocument {
   issuer?: { name: string; tradeName?: string; taxId?: string; address?: string; email?: string; phone?: string };
   customer?: { name: string; tradeName?: string; taxId?: string; address?: string; email?: string; phone?: string };
   rectifies?: { number: string; date: string };
-  /** SVG del QR tributario (facturas). */
+  /** Régimen fiscal: decide los nombres (IVA/NIF o generales). Sin valor: España (portales publicados antes). */
+  region?: "es" | "intl";
+  /** SVG del QR tributario (facturas de España). */
   qrSvg?: string;
   /** Forma de pago y pie (facturas). */
   footer?: { iban?: string; text?: string };

@@ -809,7 +809,7 @@ export function createMcpServer() {
         fromId: z.string().optional(),
         title: z.string().max(200).optional(),
         body: z.string().max(50_000).optional(),
-        lines: z.array(z.object({ description: z.string(), quantity: z.number(), unitPrice: z.number(), vat: z.number() })).optional(),
+        lines: z.array(z.object({ description: z.string(), quantity: z.number(), unitPrice: z.number(), vat: z.number().describe("Impuesto en % (0 si no aplica)") })).optional(),
       },
     },
     run(async ({ title, body, lines, ...rest }: Record<string, unknown>) => {

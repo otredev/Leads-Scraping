@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { TAX_LABELS, defaultTax, taxRegion } from "@/core/tax";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Bell, Bot, Database, Download, Globe, Pencil, Puzzle, Receipt, RefreshCw, Tags, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -134,7 +135,7 @@ const SECTIONS = [
   { id: "general", label: "General", Icon: Database, description: "Base de datos y copias de seguridad" },
   { id: "crm", label: "CRM", Icon: Tags, description: "Etapas, etiquetas y plantillas de mensaje" },
   { id: "portal", label: "Portal del cliente", Icon: Globe, description: "Tu marca, conexión con Cloudflare, datos legales y calendario en Google" },
-  { id: "facturacion", label: "Documentos y finanzas", Icon: Receipt, description: "IVA, IRPF, IBAN, coste de tu hora y moneda" },
+  { id: "facturacion", label: "Documentos y finanzas", Icon: Receipt, description: "Impuestos, datos de pago, coste de tu hora y moneda" },
   { id: "notificaciones", label: "Notificaciones y app", Icon: Bell, description: "Avisos push e instalación como app" },
   { id: "integraciones", label: "Integraciones", Icon: Bot, description: "Claude (MCP)" },
   { id: "modulos", label: "Módulos", Icon: Puzzle, description: "Proveedores, enriquecedores, fuentes y exportación" },
@@ -166,6 +167,8 @@ function BillingSection({ settings }: { settings: CrmSettings }) {
   const f = settings.finance ?? {};
   const legal = settings.portal ?? {};
   const currency = f.currency ?? "EUR";
+  const region = taxRegion(legal.country);
+  const canInvoice = legal.country && (legal.legalName || legal.brandName) && legal.legalAddress && (region === "intl" || legal.taxId);
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
       <Anchor id="documentos">
@@ -179,18 +182,18 @@ function BillingSection({ settings }: { settings: CrmSettings }) {
           }
         >
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13.5px]">
-            <Row label="IVA" value={`${d.vat ?? 21} %`} />
-            <Row label="Retención IRPF" value={d.irpf ? `${d.irpf} %` : "Sin retención"} />
+            <Row label={TAX_LABELS[region].tax} value={`${defaultTax(region, d.vat)} %`} />
+            <Row label={TAX_LABELS[region].withholding} value={d.irpf ? `${d.irpf} %` : "Sin retención"} />
             <Row label="Vencimiento" value={`${d.paymentDays ?? 30} días`} />
-            <Row label="IBAN" value={d.iban} />
+            <Row label={region === "es" ? "IBAN" : "Cómo te pagan"} value={d.iban} />
             <Row label="Pie de factura" value={d.invoiceFooter ? <span className="line-clamp-2">{d.invoiceFooter}</span> : undefined} />
           </dl>
           <p className="hint mt-3">
-            Tus datos fiscales (titular, NIF, domicilio) salen de{" "}
+            Tus datos fiscales (país, titular, domicilio, identificación fiscal) salen de{" "}
             <Link href="/ajustes?seccion=portal#datos-legales" className="underline underline-offset-2">
               Portal del cliente → Datos legales
             </Link>
-            {legal.taxId ? "." : ": todavía no los has rellenado y sin ellos no se pueden emitir facturas."}
+            {canInvoice ? "." : ": todavía te faltan algunos y sin ellos no se pueden emitir facturas."}
           </p>
         </Card>
       </Anchor>
