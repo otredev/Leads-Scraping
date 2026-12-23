@@ -102,5 +102,10 @@ export function startReminders() {
   }, INTERVAL_MS);
   // No impide que el proceso termine (p. ej. al parar el servidor).
   g.__reminders.unref?.();
-  void forEachAccount(() => checkDueTasks());
+  // Al arrancar, recoge ya lo que llegó al portal mientras estaba apagado (sin esperar al primer minuto).
+  void forEachAccount(async () => {
+    await checkDueTasks();
+    await syncMessages();
+    await syncWebForms();
+  });
 }

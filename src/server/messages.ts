@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Client } from "@/core/clients";
 import type { Conversation, Message, PortalConsent } from "@/core/messages";
+import { bumpLive } from "./live";
 import { getStore } from "./registry";
 import { tenantKey } from "./tenant";
 
@@ -33,7 +34,7 @@ export function syncInbox({ force = false } = {}): Promise<{ received: number }>
   const key = tenantKey();
   const current = running.get(key);
   if (current) return current;
-  if (!force && Date.now() - (lastSync.get(key) ?? 0) < 15_000) return Promise.resolve({ received: 0 });
+  if (!force && Date.now() - (lastSync.get(key) ?? 0) < 10_000) return Promise.resolve({ received: 0 });
   const p = doSync(key).finally(() => running.delete(key));
   running.set(key, p);
   return p;
@@ -74,6 +75,7 @@ async function doSync(key: string) {
   for (const c of changed.values()) await store.putClient(c);
 
   if (fresh.length) {
+    bumpLive("messages");
     const { notifyAll } = await import("./notifications");
     const byClient = new Map<string, number>();
     for (const m of fresh) byClient.set(m.clientId, (byClient.get(m.clientId) ?? 0) + 1);

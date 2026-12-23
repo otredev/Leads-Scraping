@@ -49,4 +49,4 @@ Tu web (OtreDev) envía al portal:
 - la **solicitud para ser referido**: aparece en Referidos como pendiente;
 - las **visitas** de cada enlace.
 
-La app lo recoge **cada minuto** (y al abrir Referidos) y te avisa con una **notificación push**. El portal solo acepta envíos de las webs de `WEB_ORIGINS` (en `portal/wrangler.jsonc`), limita los envíos por persona y descarta los robots con un campo trampa.
+La app lo recoge **cada 15 segundos mientras tienes la app abierta en pantalla** (cada minuto si la pestaña está oculta o cerrada, y nada más arrancar lo que llegó con ella apagada): el lead aparece solo en la lista, sin recargar. Te avisa con una **notificación push**, y el [panel de avisos](/ayuda/portal#tu-panel-de-avisos-en-el-movil) del portal te avisa al momento aunque la app esté apagada. Una vez recogido, el portal borra sus datos personales. El portal solo acepta envíos de las webs de `WEB_ORIGINS` (en `portal/wrangler.jsonc`), limita los envíos por persona y descarta los robots con un campo trampa.

@@ -58,16 +58,26 @@ export function Messages() {
 
   useEffect(() => {
     void Promise.resolve().then(loadList);
-    // Mientras la página está abierta, busca mensajes nuevos cada 20 s.
+    // Mientras la página está abierta, busca mensajes nuevos cada 20 s, y al momento si llegan del portal.
     const t = setInterval(() => void loadList(), 20_000);
-    return () => clearInterval(t);
+    const onLive = () => void loadList();
+    window.addEventListener("live:messages", onLive);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("live:messages", onLive);
+    };
   }, [loadList]);
 
   useEffect(() => {
     if (!selected) return;
     void Promise.resolve().then(() => loadThread(selected));
     const t = setInterval(() => void loadThread(selected), 20_000);
-    return () => clearInterval(t);
+    const onLive = () => void loadThread(selected);
+    window.addEventListener("live:messages", onLive);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("live:messages", onLive);
+    };
   }, [selected, loadThread]);
 
   const open = (id?: string) => router.replace(id ? `${pathname}?cliente=${id}` : pathname, { scroll: false });

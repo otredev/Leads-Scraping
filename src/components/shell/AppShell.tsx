@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { NAV_GROUPS, type SearchEntry } from "./nav";
 import { GlobalSearch } from "./GlobalSearch";
@@ -45,27 +45,19 @@ function CurrentNavLinks({ onNavigate }: { onNavigate?: () => void }) {
   return <NavList pathname={usePathname()} onNavigate={onNavigate} />;
 }
 
-/** Mensajes sin leer, consultados cada minuto (y al cambiar de página). */
+/** Mensajes sin leer: los trae DataProvider (cada 15 s con la pestaña visible) y se vuelven a consultar al cambiar de página. */
 function useUnreadMessages(pathname: string) {
-  const [n, setN] = useState(0);
+  const { unread, refreshLive } = useData();
+  const first = useRef(true);
   useEffect(() => {
-    let alive = true;
-    const load = () =>
-      fetch("/api/messages/unread")
-        .then((r) => (r.ok ? r.json() : { unread: 0 }))
-        .then((d: { unread: number }) => alive && setN(d.unread))
-        .catch(() => undefined);
-    void load();
-    const t = setInterval(load, 60_000);
-    // La página Mensajes avisa al leer o responder, para actualizar el número al momento.
-    window.addEventListener("messages:changed", load);
-    return () => {
-      alive = false;
-      clearInterval(t);
-      window.removeEventListener("messages:changed", load);
-    };
-  }, [pathname]);
-  return n;
+    // La primera consulta ya la hace DataProvider al cargar.
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    void refreshLive();
+  }, [pathname, refreshLive]);
+  return unread;
 }
 
 function NavList({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {

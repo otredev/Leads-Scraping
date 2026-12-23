@@ -22,6 +22,7 @@ import {
   type WebInbound,
 } from "@/core/referrals";
 import { defaultCountry } from "./config";
+import { bumpLive } from "./live";
 import { getStore } from "./registry";
 import { currentTenant, tenantKey } from "./tenant";
 
@@ -462,7 +463,7 @@ export function syncWeb({ force = false } = {}): Promise<{ leads: number; applic
   const key = tenantKey();
   const current = running.get(key);
   if (current) return current;
-  if (!force && Date.now() - (lastSync.get(key) ?? 0) < 15_000) return Promise.resolve({ leads: 0, applications: 0 });
+  if (!force && Date.now() - (lastSync.get(key) ?? 0) < 10_000) return Promise.resolve({ leads: 0, applications: 0 });
   const p = doSyncWeb(key).finally(() => running.delete(key));
   running.set(key, p);
   return p;
@@ -595,7 +596,16 @@ async function doSyncWeb(key: string) {
       });
     }
   }
-  if (data.items.length) await store.setMeta(META_CURSOR, Math.max(cursor, ...data.items.map((i) => i.seq)));
+  if (data.items.length) {
+    const upto = Math.max(cursor, ...data.items.map((i) => i.seq));
+    await store.setMeta(META_CURSOR, upto);
+    // Ya están aquí: el portal borra sus datos personales (nombre, email, mensaje…).
+    await portalFetch("/web/ack", {
+      method: "POST",
+      body: JSON.stringify({ owner: userId, upto, ...(dataKey === "" ? { default: true } : {}) }),
+    }).catch((err: Error) => console.error(`[web] no se pudieron borrar del portal: ${err.message}`));
+  }
+  if (out.leads || out.applications) bumpLive("leads");
 
   // Visitas por enlace (total).
   for (const r of referrers) {

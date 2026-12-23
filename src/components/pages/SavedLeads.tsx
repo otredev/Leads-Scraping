@@ -60,7 +60,7 @@ function useViewMode() {
 
 /** Leads guardados: tu CRM, en tabla, lista o tablero. */
 export function SavedLeads() {
-  const { modules, settings, setSettings, refreshSaved, refreshSettings, searches, addSearch } = useData();
+  const { modules, settings, setSettings, refreshSaved, refreshSettings, searches, addSearch, leadsVersion } = useData();
   const [leads, setLeads] = useState<SavedLead[]>();
   const [notice, setNotice] = useState<{ text: React.ReactNode; tone?: "error" }>();
   const [importing, setImporting] = useState(false);
@@ -80,9 +80,10 @@ export function SavedLeads() {
     [],
   );
 
+  // También cuando llegan leads nuevos de fuera (formularios de tu web): sin recargar la página.
   useEffect(() => {
     void Promise.resolve().then(load);
-  }, [load, refreshesDone]);
+  }, [load, refreshesDone, leadsVersion]);
 
   const [job, setJob] = useState<EnrichJobView>();
 

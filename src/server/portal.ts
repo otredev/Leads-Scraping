@@ -41,7 +41,7 @@ export async function portalFetch(path: string, init: RequestInit = {}) {
 }
 
 /** Versión del portal que espera esta app (la de portal/src/index.tsx). */
-const PORTAL_BUILD = 7;
+const PORTAL_BUILD = 8;
 
 /** Qué le pasa al portal publicado: código antiguo o migraciones sin aplicar. */
 async function portalDiagnosis(): Promise<string | undefined> {

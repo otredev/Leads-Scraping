@@ -650,7 +650,7 @@ const REQUIRED_TABLES = [
   "calendar_feeds",
 ];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 7;
+const PORTAL_BUILD = 8;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
@@ -847,7 +847,9 @@ api.get("/web", async (c) => {
   const owner = c.req.query("owner") ?? "";
   const all = c.req.query("default") === "1" ? 1 : 0;
   const [items, visits] = await c.env.DB.batch([
-    c.env.DB.prepare("SELECT seq, id, kind, ref, data, created_at FROM web_inbound WHERE seq > ?1 AND (owner = ?2 OR (?3 = 1 AND owner IS NULL)) ORDER BY seq LIMIT 500").bind(after, owner, all),
+    c.env.DB.prepare(
+      "SELECT seq, id, kind, ref, data, created_at FROM web_inbound WHERE seq > ?1 AND (owner = ?2 OR (?3 = 1 AND owner IS NULL)) AND data != '{}' ORDER BY seq LIMIT 500",
+    ).bind(after, owner, all),
     c.env.DB.prepare("SELECT v.code AS code, COUNT(*) AS n FROM referral_visits v JOIN referrers r ON r.code = v.code WHERE r.owner = ? GROUP BY v.code").bind(owner),
   ]);
   type Row = { seq: number; id: string; kind: WebInbound["kind"]; ref: string | null; data: string; created_at: string };
@@ -908,6 +910,27 @@ api.post("/admin/notify", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
   if (!notice) return c.json({ error: "Aviso no válido" }, 400);
   const { sent } = await notifyAdmin(c.env.DB, new URL(c.req.url).origin, notice);
   return c.json({ ok: true, sent });
+});
+
+/**
+ * Tu app ya recogió los formularios hasta `upto`: se borran sus datos personales.
+ * { owner, upto, default? } (con default, también los que no son de ningún referido).
+ * La fila vacía se queda 2 días para el límite de envíos por IP y luego se elimina.
+ */
+api.post("/web/ack", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
+  const body = await c.req.json<{ owner?: unknown; upto?: unknown; default?: unknown }>().catch(() => undefined);
+  const owner = typeof body?.owner === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.owner) ? body.owner : undefined;
+  const upto = Number.isInteger(body?.upto) && (body!.upto as number) > 0 ? (body!.upto as number) : undefined;
+  if (!owner || !upto) return c.json({ error: "Datos no válidos" }, 400);
+  const [scrubbed] = await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE web_inbound SET data = '{}' WHERE seq <= ?1 AND (owner = ?2 OR (?3 = 1 AND owner IS NULL)) AND data != '{}'").bind(
+      upto,
+      owner,
+      body!.default === true ? 1 : 0,
+    ),
+    c.env.DB.prepare("DELETE FROM web_inbound WHERE data = '{}' AND created_at < ?").bind(new Date(Date.now() - 2 * 86400_000).toISOString()),
+  ]);
+  return c.json({ ok: true, scrubbed: scrubbed.meta.changes });
 });
 
 app.route("/api", api);

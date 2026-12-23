@@ -64,12 +64,14 @@ export function TodayInbox() {
 
   useEffect(() => {
     void Promise.resolve().then(load);
-    // Se refresca sola cada minuto y cuando respondes un mensaje.
+    // Se refresca sola cada minuto, cuando respondes un mensaje y cuando llega uno del portal.
     const t = setInterval(load, 60_000);
     window.addEventListener("messages:changed", load);
+    window.addEventListener("live:messages", load);
     return () => {
       clearInterval(t);
       window.removeEventListener("messages:changed", load);
+      window.removeEventListener("live:messages", load);
     };
   }, [load]);
 

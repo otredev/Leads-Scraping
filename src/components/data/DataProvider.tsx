@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Search } from "@/core/search";
 import type { CrmSettings, Task } from "@/core/crm";
 
@@ -33,7 +33,19 @@ interface DataContextValue {
   refreshModules(): Promise<void>;
   refreshSaved(): Promise<void>;
   addSearch(search: Search): void;
+  /** Sube cada vez que llegan leads nuevos de fuera (formularios de tu web): la lista se recarga. */
+  leadsVersion: number;
+  /** Mensajes de clientes sin leer. */
+  unread: number;
+  /** Consulta ya si hay novedades (formularios, mensajes). */
+  refreshLive(): Promise<void>;
 }
+
+/** Cada cuánto se buscan novedades: con la pestaña visible y con ella oculta (en segundo plano el servidor ya recoge cada minuto). */
+const LIVE_VISIBLE_MS = 15_000;
+const LIVE_HIDDEN_MS = 60_000;
+
+type Live = { leads: string; messages: string; fresh: { leads: number; messages: number }; unread: number };
 
 const DataContext = createContext<DataContextValue | null>(null);
 
@@ -143,6 +155,52 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const addSearch = useCallback((s: Search) => setSearches((list) => [s, ...list]), []);
 
+  // ── Novedades en vivo: formularios de tu web y mensajes del portal ──
+  const [leadsVersion, setLeadsVersion] = useState(0);
+  const [unread, setUnread] = useState(0);
+  const seen = useRef<{ leads?: string; messages?: string }>({});
+  const refreshLive = useCallback(async () => {
+    const d = await api<Live>("/api/live").catch(() => undefined);
+    if (!d) return;
+    setUnread(d.unread);
+    const prev = seen.current;
+    const changed = (kind: "leads" | "messages") => d.fresh[kind] > 0 || (prev[kind] !== undefined && prev[kind] !== d[kind]);
+    if (changed("leads")) {
+      void refreshSaved();
+      setLeadsVersion((v) => v + 1);
+      window.dispatchEvent(new Event("live:leads"));
+    }
+    if (changed("messages")) window.dispatchEvent(new Event("live:messages"));
+    seen.current = { leads: d.leads, messages: d.messages };
+  }, [refreshSaved]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!stopped) timer = setTimeout(tick, document.visibilityState === "visible" ? LIVE_VISIBLE_MS : LIVE_HIDDEN_MS);
+    };
+    async function tick() {
+      clearTimeout(timer);
+      await refreshLive();
+      schedule();
+    }
+    // Al volver a la pestaña, se consulta al momento; al ocultarla, se pasa a cada minuto.
+    const onVisibility = () => (document.visibilityState === "visible" ? void tick() : schedule());
+    // La página Mensajes avisa al leer o responder, para actualizar el número al momento.
+    const onMessages = () => void refreshLive();
+    void tick();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("messages:changed", onMessages);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("messages:changed", onMessages);
+    };
+  }, [refreshLive]);
+
   const value = useMemo(
     () => ({
       modules,
@@ -162,8 +220,31 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       tasksLoaded,
       refreshTasks,
       addSearch,
+      leadsVersion,
+      unread,
+      refreshLive,
     }),
-    [modules, searches, savedKeys, dncKeys, settings, loading, error, refreshSearches, refreshModules, refreshSaved, refreshSettings, patchSettings, tasks, tasksLoaded, refreshTasks, addSearch],
+    [
+      modules,
+      searches,
+      savedKeys,
+      dncKeys,
+      settings,
+      loading,
+      error,
+      refreshSearches,
+      refreshModules,
+      refreshSaved,
+      refreshSettings,
+      patchSettings,
+      tasks,
+      tasksLoaded,
+      refreshTasks,
+      addSearch,
+      leadsVersion,
+      unread,
+      refreshLive,
+    ],
   );
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

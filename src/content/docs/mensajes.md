@@ -40,7 +40,7 @@ Los envía tu app con las mismas claves que tus propios avisos, así que **tiene
 - **Nota interna**: marca la casilla para guardar una nota que **solo ves tú** (aparece en amarillo, con un candado). Sirve para apuntar acuerdos, precios o recordatorios en la propia conversación. Las notas se pueden borrar; los mensajes enviados no, porque el cliente ya los tiene.
 - En la ficha de cada cliente hay una tarjeta **Mensajes** con lo último y un acceso a la conversación.
 
-La app busca mensajes nuevos **cada minuto** (y cada 20 segundos mientras tienes Mensajes abierto) y te avisa con una **notificación push** si las tienes activadas. Tiene que estar encendida para recibirlos al momento; si no, los recoge al arrancar.
+La app busca mensajes nuevos **cada 15 segundos mientras la tienes abierta en pantalla** (cada minuto si la pestaña está oculta o cerrada) y te avisa con una **notificación push** si las tienes activadas. Si está apagada, los recoge nada más arrancar; mientras tanto, el [panel de avisos](/ayuda/portal#tu-panel-de-avisos-en-el-movil) del portal te avisa en el móvil.
 
 ## Aceptación de las condiciones
 

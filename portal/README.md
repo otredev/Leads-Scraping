@@ -82,7 +82,7 @@ Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y 
 - **Enlace corto**: `/r/<código>` lleva a tu web con `?ref=<código>`.
 - **Tu web** envía, como JSON en `text/plain` (sin petición previa de CORS):
   - `POST /w/visit` `{ ref }`: una visita por visitante (huella de IP + navegador, sin guardar la IP), código y día. Tabla `referral_visits`.
-  - `POST /w/lead` `{ name, email?, phone?, company?, service?, message?, ref?, page?, lang?, website }` y `POST /w/apply` (solicitud para ser referido). Tabla `web_inbound`. `website` es un campo trampa: si llega relleno se responde "ok" y no se guarda.
+  - `POST /w/lead` `{ name, email?, phone?, company?, service?, message?, ref?, page?, lang?, website }` y `POST /w/apply` (solicitud para ser referido). Tabla `web_inbound`. `website` es un campo trampa: si llega relleno se responde "ok" y no se guarda. Cuando tu app los recoge (`POST /api/web/ack`), el portal borra sus datos personales; la fila vacía se elimina a los 2 días.
   - Solo se aceptan desde los orígenes de `WEB_ORIGINS` (`wrangler.jsonc`, admite `https://*.dominio`), con un máximo de 10 envíos por hora por IP y 200 en total.
 - Tu app recoge todo con `GET /api/web?after=<seq>&owner=<cuenta>` (la primera cuenta añade `&default=1` para lo que no es de ningún referido) junto con las visitas por código.
 - Migración `0006_referrals.sql`. Si actualizas un portal ya desplegado: `npm run deploy` (aplica la migración y publica).
