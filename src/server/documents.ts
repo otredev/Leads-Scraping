@@ -7,6 +7,7 @@ import {
   docTotals,
   docTypeLabel,
   formatNumber,
+  invoiceLabel,
   invoiceSeries,
   missingVariables,
   recordHashInput,
@@ -22,6 +23,7 @@ import {
   type DocumentSettings,
   type Party,
   type Totals,
+  type InvoiceRecord,
 } from "@/core/documents";
 import { defaultTax, taxRegion, type TaxRegion } from "@/core/tax";
 import type { Client } from "@/core/clients";
@@ -42,6 +44,9 @@ import { financeSettings } from "./finance";
  *    R2026-0001 para rectificativas), con fecha igual o posterior a la última
  *    emitida de su serie, y se encadenan con la huella SHA-256 de la AEAT.
  *    Una factura emitida no cambia nunca: se corrige con una rectificativa.
+ *    Fuera de España no hay huella: una factura sin cobrar se puede volver a
+ *    borrador o anular (conserva su número) y las devoluciones son notas de
+ *    crédito (NC2026-0001).
  *  - Todo lo importante queda en un registro de eventos.
  */
 
@@ -511,7 +516,17 @@ export async function documentAction(id: string, raw: unknown) {
       break;
     }
     case "reopen": {
-      if (doc.type === "invoice") throw conflict("Una factura emitida no vuelve a borrador: crea una rectificativa.");
+      if (doc.type === "invoice") {
+        const region = regionOf(doc, await getStore().getSettings());
+        if (region === "es") throw conflict("Una factura emitida no vuelve a borrador: crea una rectificativa.");
+        if (is("paid")) throw conflict("Está cobrada: deshaz primero el cobro.");
+        if (!is("issued")) throw conflict("Solo vuelve a borrador una factura finalizada.");
+        await detachInvoice(doc);
+        doc.status = "draft";
+        delete doc.issuedAt;
+        await logEvent({ type: "reopen", docId: doc.id, docType: doc.type, number: doc.number });
+        break;
+      }
       if (!is("sent", "rejected")) throw conflict("Solo se puede reabrir un documento enviado o rechazado (no uno aceptado).");
       doc.status = "draft";
       delete doc.sentAt;
@@ -535,6 +550,17 @@ export async function documentAction(id: string, raw: unknown) {
       break;
     }
     case "cancel": {
+      if (doc.type === "invoice") {
+        const region = regionOf(doc, await getStore().getSettings());
+        if (region === "es") throw conflict("Una factura emitida no se anula: crea una rectificativa.");
+        if (is("paid")) throw conflict("Está cobrada: deshaz primero el cobro o crea una nota de crédito.");
+        if (!is("issued") && !(is("draft") && doc.number)) throw conflict("Solo se anula una factura que ya tiene número.");
+        if (is("draft")) await freeze(doc);
+        await detachInvoice(doc);
+        doc.status = "cancelled";
+        await logEvent({ type: "cancel", docId: doc.id, docType: doc.type, number: doc.number });
+        break;
+      }
       if (doc.type !== "contract" || !is("sent", "accepted")) throw conflict("Solo se cancela un contrato enviado o firmado");
       doc.status = "cancelled";
       await logEvent({ type: "cancel", docId: doc.id, docType: doc.type, number: doc.number });
@@ -571,9 +597,28 @@ export async function documentAction(id: string, raw: unknown) {
   return viewDocument(doc);
 }
 
+/** Antes de reabrir o anular una factura de fuera de España: comprueba sus notas de crédito y suelta su enlace. */
+async function detachInvoice(doc: Document) {
+  const store = getStore();
+  if (doc.rectifiedBy) throw conflict(`Tiene la nota de crédito ${doc.rectifiedBy.number}: anúlala primero.`);
+  if (doc.rectifies) {
+    const original = await store.getDocument(doc.rectifies.id);
+    if (original?.rectifiedBy?.id === doc.id) {
+      delete original.rectifiedBy;
+      await save(original);
+    }
+  }
+  // Las primeras facturas de fuera de España llevaban huella: si era la última, la cadena vuelve a la anterior.
+  if (doc.record) {
+    const { hash, prevHash } = doc.record;
+    delete doc.record;
+    await store.updateMeta<ChainMeta>(META_CHAIN, (c = { lastHash: "", last: {} }) => (c.lastHash === hash ? { ...c, lastHash: prevHash } : c));
+  }
+}
+
 /** Aviso push al cliente (si los activó en su portal) de un documento nuevo. */
 function notifyDocument(doc: Document) {
-  const what = doc.type === "invoice" ? `la factura ${doc.number ?? ""}`.trim() : doc.type === "contract" ? "un contrato para firmar" : "una propuesta";
+  const what = doc.type === "invoice" && doc.kind === "R4" ? `el documento ${doc.number ?? ""}`.trim() : doc.type === "invoice" ? `la factura ${doc.number ?? ""}`.trim() : doc.type === "contract" ? "un contrato para firmar" : "una propuesta";
   void import("./client-push").then(({ notifyClientSoon }) =>
     notifyClientSoon(doc.clientId, { title: "Tienes un documento nuevo", body: `Te hemos enviado ${what}: ${doc.title}`, path: `d/${doc.id}`, tag: `doc-${doc.id}` }, { publishFirst: true }),
   );
@@ -605,21 +650,25 @@ async function issueInvoice(doc: Document): Promise<Document> {
 
   const totals = docTotals(doc);
   const kind = doc.kind ?? "F1";
-  if (kind === "F1" && totals.gross <= 0) throw bad("El total debe ser positivo (para restar, crea una rectificativa)");
-  const series = invoiceSeries(kind, date);
+  if (kind === "F1" && totals.gross <= 0) throw bad(`El total debe ser positivo (para restar, crea una ${es ? "rectificativa" : "nota de crédito"})`);
+  // Una factura reabierta (fuera de España) conserva el número que ya tenía.
+  const reused = !es && doc.number && doc.series && doc.sequence ? { series: doc.series, sequence: doc.sequence } : undefined;
+  const series = reused?.series ?? invoiceSeries(kind, date, region);
 
   // Número y encadenado en un solo paso atómico.
   let record: Document["record"];
-  let sequence = 0;
-  await store.updateMeta<{ lastHash: string; last: Record<string, { seq: number; date: string }> }>(META_CHAIN, (chain = { lastHash: "", last: {} }) => {
+  let sequence = reused?.sequence ?? 0;
+  if (!reused) await store.updateMeta<ChainMeta>(META_CHAIN, (chain = { lastHash: "", last: {} }) => {
     const last = chain.last[series];
-    if (last && date < last.date) throw bad(`La fecha no puede ser anterior a la última factura de la serie ${series} (${last.date})`);
+    if (es && last && date < last.date) throw bad(`La fecha no puede ser anterior a la última factura de la serie ${series} (${last.date})`);
     sequence = (last?.seq ?? 0) + 1;
+    // La huella encadenada y el QR son de la normativa española.
+    if (!es) return { ...chain, last: { ...chain.last, [series]: { seq: sequence, date: last && last.date > date ? last.date : date } } };
     const number = formatNumber(series, sequence);
     const generatedAt = localDateTimeWithOffset();
-    const input = recordHashInput({ issuerTaxId: issuer.taxId ?? "", number, date, kind, vatTotal: totals.vatTotal, gross: totals.gross, prevHash: chain.lastHash, generatedAt });
+    const input = recordHashInput({ issuerTaxId: issuer.taxId!, number, date, kind, vatTotal: totals.vatTotal, gross: totals.gross, prevHash: chain.lastHash, generatedAt });
     const hash = createHash("sha256").update(input, "utf8").digest("hex").toUpperCase();
-    record = { hash, prevHash: chain.lastHash, generatedAt, input, ...(es ? { qrUrl: taxQrUrl({ issuerTaxId: issuer.taxId!, number, date, gross: totals.gross }) } : {}) };
+    record = { hash, prevHash: chain.lastHash, generatedAt, input, qrUrl: taxQrUrl({ issuerTaxId: issuer.taxId!, number, date, gross: totals.gross }) };
     return { lastHash: hash, last: { ...chain.last, [series]: { seq: sequence, date } } };
   });
 
@@ -631,18 +680,19 @@ async function issueInvoice(doc: Document): Promise<Document> {
   await freeze(doc);
   doc.status = "issued";
   doc.issuedAt = now();
-  doc.record = record;
+  if (record) doc.record = record;
   await store.putDocument(doc);
-  await logEvent({ type: "issue", docId: doc.id, docType: "invoice", number: doc.number, detail: `${kind} · ${totals.total.toFixed(2)} ${doc.currency} · huella ${record!.hash.slice(0, 12)}…` });
+  await logEvent({ type: "issue", docId: doc.id, docType: "invoice", number: doc.number, detail: `${es ? `${kind} · ` : ""}${totals.total.toFixed(2)} ${doc.currency}${record ? ` · huella ${(record as InvoiceRecord).hash.slice(0, 12)}…` : ""}` });
 
   if (doc.rectifies) {
     const original = await store.getDocument(doc.rectifies.id);
     if (original) {
-      original.status = "rectified";
+      // La nota de crédito no sustituye a la factura: sigue cobrada o pendiente.
+      if (es) original.status = "rectified";
       original.rectifiedBy = { id: doc.id, number: doc.number };
       original.updatedAt = now();
       await store.putDocument(original);
-      await logEvent({ type: "rectify", docId: original.id, docType: "invoice", number: original.number, detail: `Rectificada por ${doc.number}` });
+      await logEvent({ type: "rectify", docId: original.id, docType: "invoice", number: original.number, detail: `${es ? "Rectificada por" : "Nota de crédito"} ${doc.number}` });
     }
   }
   return doc;
@@ -653,6 +703,9 @@ export async function createRectification(id: string) {
   const original = await load(id);
   if (original.type !== "invoice" || !["issued", "paid"].includes(original.status)) throw conflict("Solo se rectifica una factura emitida");
   if (original.kind === "R4") throw conflict("No se puede rectificar una rectificativa: rectifica la factura original");
+  const region = regionOf(original, await getStore().getSettings());
+  const es = region === "es";
+  if (!es && original.rectifiedBy) throw conflict(`Ya tiene la nota de crédito ${original.rectifiedBy.number}.`);
   const existing = (await getStore().listDocuments({ clientId: original.clientId })).find((d) => d.rectifies?.id === original.id && d.status === "draft");
   if (existing) return existing;
   const doc: Document = {
@@ -661,11 +714,11 @@ export async function createRectification(id: string) {
     kind: "R4",
     clientId: original.clientId,
     ...(original.projectId ? { projectId: original.projectId } : {}),
-    title: `Rectificativa de ${original.number}`,
+    title: `${es ? "Rectificativa" : "Nota de crédito"} de ${original.number}`,
     status: "draft",
     date: today(),
     currency: original.currency,
-    body: `Factura rectificativa de la factura ${original.number} del ${original.date.split("-").reverse().join("/")}.\n\nMotivo: `,
+    body: `${invoiceLabel("R4", region)} de la factura ${original.number} del ${original.date.split("-").reverse().join("/")}.\n\nMotivo: `,
     lines: original.lines.map((l) => ({ ...l, quantity: -l.quantity })),
     ...(original.irpf ? { irpf: original.irpf } : {}),
     visibleToClient: original.visibleToClient,
@@ -674,17 +727,72 @@ export async function createRectification(id: string) {
     updatedAt: now(),
   };
   await getStore().putDocument(doc);
-  await logEvent({ type: "create", docId: doc.id, docType: "invoice", detail: `Rectificativa de ${original.number}` });
+  await logEvent({ type: "create", docId: doc.id, docType: "invoice", detail: `${es ? "Rectificativa" : "Nota de crédito"} de ${original.number}` });
   return doc;
 }
 
 export async function deleteDocument(id: string) {
   const doc = await load(id);
   if (doc.status !== "draft") throw conflict(doc.type === "invoice" ? "Una factura emitida no se puede borrar: crea una rectificativa." : "Solo se borran borradores.");
+  // Ya tuvo número (se reabrió): borrarla dejaría un hueco sin explicación.
+  if (doc.type === "invoice" && doc.number) throw conflict(`Ya tiene el número ${doc.number}: anúlala en lugar de borrarla.`);
   await getStore().deleteDocument(id);
   await logEvent({ type: "delete", docId: id, docType: doc.type, number: doc.number, detail: doc.title });
   const { schedulePublish } = await import("./portal");
   schedulePublish(doc.clientId);
+}
+
+// ── Numeración tras restaurar una copia ──
+
+interface ChainMeta {
+  lastHash: string;
+  last: Record<string, { seq: number; date: string }>;
+}
+
+/**
+ * Tras restaurar: para cada serie queda el número más alto entre lo que ya había, lo que
+ * traía la copia y los propios documentos (así sirve también con copias antiguas).
+ */
+export async function mergeNumbering(meta: Record<string, unknown> = {}) {
+  const store = getStore();
+  const docs = await store.listDocuments();
+  const backupChain = meta[META_CHAIN] as Partial<ChainMeta> | undefined;
+  // La última factura de la cadena es la que ninguna otra tiene como anterior.
+  const records = docs.flatMap((d) => (d.record ? [d.record] : [])).sort((a, b) => a.generatedAt.localeCompare(b.generatedAt));
+  const used = new Set(records.map((r) => r.prevHash));
+  const lastHash = records.filter((r) => !used.has(r.hash)).at(-1)?.hash ?? "";
+  await store.updateMeta<ChainMeta>(META_CHAIN, (current) => {
+    const last: ChainMeta["last"] = {};
+    const add = (series: string, seq: unknown, date: unknown) => {
+      if (!Number.isInteger(seq) || typeof date !== "string") return;
+      const was = last[series];
+      last[series] = { seq: Math.max(was?.seq ?? 0, seq as number), date: was && was.date > date ? was.date : date };
+    };
+    for (const src of [current?.last, backupChain?.last]) for (const [s, v] of Object.entries(src ?? {})) add(s, v?.seq, v?.date);
+    for (const d of docs) if (d.type === "invoice" && d.series) add(d.series, d.sequence, d.date);
+    return { lastHash, last };
+  });
+
+  await store.updateMeta<Record<string, number>>(META_COUNTERS, (current = {}) => {
+    const next = { ...current };
+    const add = (prefix: string, n: unknown) => {
+      if (Number.isInteger(n)) next[prefix] = Math.max(next[prefix] ?? 0, n as number);
+    };
+    for (const [prefix, n] of Object.entries((meta[META_COUNTERS] as Record<string, number> | undefined) ?? {})) add(prefix, n);
+    for (const d of docs) {
+      const m = d.type !== "invoice" && d.number?.match(/^(.+-)(\d+)$/);
+      if (m) add(m[1], Number(m[2]));
+    }
+    return next;
+  });
+
+  const events = meta[META_EVENTS];
+  if (Array.isArray(events))
+    await store.updateMeta<DocEvent[]>(META_EVENTS, (current = []) => {
+      const key = (e: DocEvent) => `${e.at}|${e.type}|${e.docId}`;
+      const have = new Set(current.map(key));
+      return [...current, ...(events as DocEvent[]).filter((e) => e?.at && !have.has(key(e)))].sort((a, b) => a.at.localeCompare(b.at));
+    });
 }
 
 // ── Integridad de la cadena de facturas ──

@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { projectProgress, projectTotals, statusLabel, type Client } from "@/core/clients";
 import type { CrmSettings, PortalBrandSettings } from "@/core/crm";
-import { docTotals, docTypeLabel, statusLabel as docStatusLabel } from "@/core/documents";
+import { docTotals, docTypeLabel, invoiceLabel, statusLabel as docStatusLabel } from "@/core/documents";
 import { isSpain, PORTAL_SITE_VERSION, PORTAL_SNAPSHOT_VERSION, type PortalBrand, type PortalDocument, type PortalSite, type PortalSnapshot, type PortalStatus } from "@/core/portal";
 import { getStore } from "./registry";
 import { clientPushKey } from "./client-push";
@@ -41,7 +41,7 @@ export async function portalFetch(path: string, init: RequestInit = {}) {
 }
 
 /** Versión del portal que espera esta app (la de portal/src/index.tsx). */
-const PORTAL_BUILD = 10;
+const PORTAL_BUILD = 11;
 
 /** Qué le pasa al portal publicado: código antiguo o migraciones sin aplicar. */
 async function portalDiagnosis(): Promise<string | undefined> {
@@ -139,11 +139,11 @@ async function portalDocuments(clientId: string, settings: CrmSettings): Promise
     out.push({
       id: d.id,
       type: d.type,
-      typeLabel: isInvoice && d.kind === "R4" ? "Factura rectificativa" : docTypeLabel(d.type),
+      typeLabel: isInvoice ? invoiceLabel(d.kind, regionOf(d, settings)) : docTypeLabel(d.type),
       title: d.title,
       ...(d.number ? { number: d.number } : {}),
       status: d.status,
-      statusLabel: docStatusLabel(d.type, d.status),
+      statusLabel: docStatusLabel(d.type, d.status, regionOf(d, settings)),
       date: d.date,
       ...(d.dueDate ? { dueDate: d.dueDate } : {}),
       currency: d.currency,

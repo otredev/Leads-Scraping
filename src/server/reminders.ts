@@ -79,6 +79,12 @@ async function forEachAccount(fn: () => Promise<unknown>) {
   for (const u of users) await runAsTenant(tenantOf(u), fn).catch((err: Error) => console.error(`[segundo plano] ${u.email}: ${err.message}`));
 }
 
+/** Copia de seguridad del día (una por cuenta), si aún no existe. */
+async function dailyBackup() {
+  const { autoBackup } = await import("./backup");
+  await autoBackup().catch((err: Error) => console.error(`[copia] ${err.message}`));
+}
+
 export function startReminders() {
   if (g.__reminders) return;
   let ticks = 0;
@@ -97,6 +103,7 @@ export function startReminders() {
         // Tu calendario suscrito (Google Calendar): solo si cambió alguna tarea o hito.
         const { publishCalendarFeed } = await import("./calendar-feed");
         await publishCalendarFeed().catch((err: Error) => console.error(`[calendario] ${err.message}`));
+        await dailyBackup();
       }
     });
   }, INTERVAL_MS);
@@ -107,5 +114,6 @@ export function startReminders() {
     await checkDueTasks();
     await syncMessages();
     await syncWebForms();
+    await dailyBackup();
   });
 }

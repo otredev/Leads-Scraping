@@ -1,4 +1,5 @@
 import type { Lead, SavedLead } from "./lead";
+import type { Client } from "./clients";
 import type { CrmSettings, MessageTemplate } from "./crm";
 
 /** Variables disponibles en las plantillas. */
@@ -36,10 +37,33 @@ export function whatsappNumber(lead: Pick<Lead, "phone" | "phoneE164">): string 
   return digits.length >= 8 ? digits : undefined;
 }
 
-export function whatsappLink(lead: Lead, template?: MessageTemplate, settings?: CrmSettings): string | undefined {
-  const n = whatsappNumber(lead);
+/** Un cliente con la forma que esperan las variables de las plantillas. */
+export function clientAsLead(c: Client): Lead {
+  return {
+    id: c.id,
+    searchId: "",
+    provider: "",
+    name: c.name,
+    category: c.category,
+    address: c.address,
+    phone: c.phone,
+    phoneE164: c.phoneE164,
+    website: c.website,
+    emails: c.email ? [c.email] : [],
+    reviews: [],
+    extra: {},
+    collectedAt: c.createdAt,
+  } as unknown as Lead;
+}
+
+/**
+ * Enlace para escribir por WhatsApp a un CLIENTE. A propósito no hay versión para leads:
+ * WhatsApp (y la ley de EE. UU. para mensajes) pide permiso previo, que un lead no ha dado.
+ */
+export function whatsappLink(client: Client, template?: MessageTemplate, settings?: CrmSettings): string | undefined {
+  const n = whatsappNumber(client);
   if (!n) return undefined;
-  const text = template ? renderTemplate(template.body, lead, settings) : "";
+  const text = template ? renderTemplate(template.body, clientAsLead(client), settings) : "";
   return `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
 

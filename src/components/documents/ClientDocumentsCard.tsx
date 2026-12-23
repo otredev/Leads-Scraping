@@ -44,7 +44,7 @@ export function ClientDocumentsCard({ clientId, projectId }: { clientId: string;
                     {[d.number, d.lines.length ? formatAmount(d.totals.total, d.currency) : ""].filter(Boolean).join(" · ")}
                   </span>
                 </span>
-                <DocStatusBadge type={d.type} status={d.status} expired={d.expired} />
+                <DocStatusBadge type={d.type} status={d.status} region={d.region} expired={d.expired} />
               </Link>
             </li>
           ))}

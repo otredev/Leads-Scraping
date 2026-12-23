@@ -56,7 +56,7 @@ Busca negocios, guárdalos como leads, contáctalos por WhatsApp o email, organi
 | **Búsquedas** | Buscar negocios por texto o URL de Google Maps, con progreso en vivo, repetición y reanudación |
 | **Resultados** | Filtrar, ordenar, exportar (CSV/JSON) y guardar lo que interesa como lead |
 | **Leads** | CRM con tabla, lista, tablero tipo Trello y mapa; etapas, etiquetas, colores, notas y puntuación |
-| **Contacto** | WhatsApp, email y llamadas con plantillas; historial de contacto y lista "no contactar" (RGPD) |
+| **Contacto** | Email y llamadas a leads y WhatsApp a clientes, con plantillas; historial de contacto y lista "no contactar" |
 | **Tareas** | Seguimientos con fecha opcional, calendario mensual/semanal y avisos push |
 | **Enriquecer** | Completar redes sociales, emails y teléfono desde la web de cada negocio |
 | **Clientes** | Proyectos con cronograma, tareas, presupuesto, pagos y horas |
@@ -174,9 +174,9 @@ Tus leads guardados, separados de los resultados: borrar una búsqueda no borra 
 
 ### Contacto y plantillas
 
-- Desde la ficha: **WhatsApp** o **email** con plantilla rellenada, **llamar** o copiar. Cada acción queda en el historial y actualiza "Último contacto".
+- Desde la ficha del lead: **email** con plantilla rellenada, **llamar** o copiar. **WhatsApp**, solo desde la ficha de un cliente. Cada acción queda en el historial y actualiza "Último contacto".
 - **Plantillas** en Ajustes, con vista previa y variables: `{nombre}` `{categoria}` `{direccion}` `{telefono}` `{email}` `{web}` `{valoracion}` `{resenas}` `{etapa}`.
-- **No contactar (RGPD):** con motivo; se ocultan, no se exportan y tienen los botones desactivados.
+- **No contactar:** con motivo; se ocultan, no se exportan y tienen los botones desactivados.
 
 ### Tareas y calendario
 
@@ -288,7 +288,7 @@ Actívalas en **Ajustes → Notificaciones push** en cada dispositivo. El servid
 
 - **Menú por categorías** (Prospección, Clientes, Gestión, Agenda, Sistema) y **buscador universal** arriba del menú (**Ctrl + K**): encuentra páginas, pestañas, ajustes concretos (*IBAN*, *etiquetas*, *push*…) y apartados de la Ayuda.
 - **Ajustes por categorías**: General, CRM, Portal del cliente, Documentos y finanzas, Notificaciones y app, Integraciones y Módulos. Cada una tiene su dirección (`/ajustes?seccion=crm`).
-- **Copia de seguridad:** descarga un JSON con todo; al restaurar solo se añade lo que falta. Sirve para migrar entre MongoDB y ficheros locales.
+- **Copia de seguridad:** descarga un JSON con todo; al restaurar solo se añade lo que falta y se ajusta la numeración de documentos. Además se guarda una **copia diaria automática** en `BACKUP_DIR` (por defecto `./backups`, últimas `BACKUP_KEEP`=30; `BACKUP_DIR=off` la desactiva). Sirve para migrar entre MongoDB y ficheros locales.
 - **Instalar como app (PWA):** icono de instalar en Chrome o Edge, o Ajustes → Notificaciones y app.
 - **Tema** claro, oscuro o del sistema. Los colores están en variables al principio de `src/app/globals.css`.
 - **Ayuda:** las guías son Markdown en `src/content/docs/`. Crea un `.md` (con `title`, `description` y `order`) y aparece solo en `/ayuda/<nombre>`.
@@ -505,4 +505,4 @@ La app está pensada para uso local. Para desplegarla en un servidor:
 
 ## 9. Aviso
 
-Hacer scraping de Google Maps va en contra de sus Términos de Servicio. Úsalo con moderación y para prospección propia, y respeta el RGPD al contactar con los leads. La página **Ayuda → Buenas prácticas legales** resume lo básico.
+Hacer scraping de Google Maps va en contra de sus Términos de Servicio. Úsalo con moderación y para prospección propia, y respeta las normas de contacto comercial de cada país. La página **Ayuda → Buenas prácticas legales** resume lo básico.

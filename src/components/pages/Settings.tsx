@@ -7,16 +7,17 @@ import { Bell, Bot, Database, Download, Globe, Pencil, Puzzle, Receipt, RefreshC
 import { useEffect, useRef, useState } from "react";
 import type { ImportSummary } from "@/core/storage";
 import type { CrmSettings } from "@/core/crm";
+import type { AutoBackupStatus } from "@/server/backup";
 import { DocumentSettingsDialog } from "../documents/dialogs";
 import { FinanceSettingsDialog } from "../finance/FinanceSettingsDialog";
-import { api, useData } from "../data/DataProvider";
+import { api, postJson, useData } from "../data/DataProvider";
 import { CrmSettingsCard } from "../settings/CrmSettingsCard";
 import { TemplatesCard } from "../settings/TemplatesCard";
 import { AppCard, ClaudeCard } from "../settings/ClaudeCard";
 import { NotificationsCard } from "../settings/NotificationsCard";
 import { PortalSettingsCard } from "../settings/PortalSettingsCard";
 import { CalendarFeedCard } from "../settings/CalendarFeedCard";
-import { Card, Loading, Notice, PageHeader, Skeleton } from "../ui";
+import { Card, Loading, Notice, PageHeader, Skeleton, nf, timeAgo } from "../ui";
 
 function Code({ children }: { children: React.ReactNode }) {
   return <code className="rounded bg-surface-2 px-1.5 py-0.5 text-[12.5px] text-fg-2">{children}</code>;
@@ -65,7 +66,7 @@ function BackupCard({ localDataAvailable, onDone }: { localDataAvailable: boolea
   }
 
   return (
-    <Card title="Copia de seguridad" description="Búsquedas, resultados y leads guardados (incluida la papelera) en un archivo JSON">
+    <Card title="Copia de seguridad" description="Todos tus datos en un archivo JSON">
       <div className="flex flex-col gap-4">
         {notice && (
           <Notice tone={notice.tone} onClose={() => setNotice(undefined)}>
@@ -94,6 +95,7 @@ function BackupCard({ localDataAvailable, onDone }: { localDataAvailable: boolea
           />
         </div>
         <p className="hint">Restaurar solo añade lo que falte: nunca sobrescribe ni borra datos existentes.</p>
+        <AutoBackup />
         {localDataAvailable && (
           <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
             <p className="text-sm font-medium">Hay datos de la versión local (carpeta data/)</p>
@@ -112,6 +114,56 @@ function BackupCard({ localDataAvailable, onDone }: { localDataAvailable: boolea
         )}
       </div>
     </Card>
+  );
+}
+
+/** Copia diaria en una carpeta de este equipo. */
+function AutoBackup() {
+  const [s, setS] = useState<AutoBackupStatus>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    api<AutoBackupStatus>("/api/backup/auto")
+      .then(setS)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+  async function now() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setS(await postJson<AutoBackupStatus>("/api/backup/auto", {}));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const problem = error ?? s?.error;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
+      <p className="text-sm font-medium">Copia automática diaria</p>
+      {s && !s.enabled ? (
+        <p className="hint">Desactivada (BACKUP_DIR=off en .env.local).</p>
+      ) : (
+        <>
+          <p className="hint">
+            {s?.last ? `Última: ${timeAgo(s.last.at)} · ${nf.format(Math.max(1, Math.round(s.last.bytes / 1024)))} KB. ` : s ? "Aún no hay ninguna. " : ""}
+            Se guarda sola cada día que la app está encendida; se conservan las últimas {s?.keep ?? 30}.
+          </p>
+          {s && <code className="text-[12px] break-all text-fg-2">{s.dir}</code>}
+          {problem && (
+            <p role="alert" className="text-[13px] text-danger">
+              No se pudo guardar: {problem}
+            </p>
+          )}
+          <div>
+            <button className="btn btn-sm" onClick={() => void now()} disabled={busy}>
+              {busy ? "Guardando…" : "Guardar copia ahora"}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

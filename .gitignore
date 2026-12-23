@@ -43,4 +43,5 @@ next-env.d.ts
 
 # datos locales
 /data
+/backups
 /.gosom-data

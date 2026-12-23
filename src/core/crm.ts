@@ -118,12 +118,16 @@ export interface MessageTemplate {
   body: string;
 }
 
+/** Antes había una plantilla de WhatsApp para presentarse a leads: si no se cambió, pasa a la de clientes. */
+const COLD_WHATSAPP = /^Hola, ¿hablo con \{nombre\}\? Vi vuestra ficha de \{categoria\} en Google Maps y quería comentaros una idea/;
+
+/** Email: para leads. WhatsApp: solo para clientes. */
 export const DEFAULT_TEMPLATES: MessageTemplate[] = [
   {
-    id: "presentacion-whatsapp",
-    name: "Presentación",
+    id: "seguimiento-whatsapp",
+    name: "Seguimiento",
     channel: "whatsapp",
-    body: "Hola, ¿hablo con {nombre}? Vi vuestra ficha de {categoria} en Google Maps y quería comentaros una idea para conseguir más clientes. ¿Os viene bien que os lo cuente en 2 minutos?",
+    body: "Hola, {nombre}. Te escribo por tu proyecto. ¿Tienes un momento para comentarlo?",
   },
   {
     id: "presentacion-email",
@@ -211,7 +215,7 @@ export function withDefaults(s: Partial<CrmSettings> | undefined): CrmSettings {
     tags: s?.tags ?? [],
     lowRating: typeof s?.lowRating === "number" ? s.lowRating : DEFAULT_SETTINGS.lowRating,
     tables: s?.tables ?? {},
-    templates: s?.templates ?? DEFAULT_TEMPLATES,
+    templates: s?.templates?.map((t) => (t.id === "presentacion-whatsapp" && COLD_WHATSAPP.test(t.body) ? DEFAULT_TEMPLATES[0] : t)) ?? DEFAULT_TEMPLATES,
     ...(s?.portal ? { portal: s.portal } : {}),
     ...(s?.finance ? { finance: s.finance } : {}),
     ...(s?.documents ? { documents: s.documents } : {}),
@@ -353,13 +357,21 @@ export function sanitizeUpdate(raw: unknown, settings: CrmSettings): LeadUpdate 
   return out;
 }
 
-/** Añade etapas y etiquetas que falten (por id), sin tocar las existentes. */
+/** Restaurar una copia: añade lo que falte (etapas, etiquetas, datos de tu negocio…), sin tocar lo que ya tienes. */
 export function mergeSettings(current: CrmSettings, incoming: Partial<CrmSettings>): CrmSettings {
   const inc = withDefaults(incoming);
   const stageIds = new Set(current.stages.map((s) => s.id));
   const tagIds = new Set(current.tags.map((t) => t.id));
+  const fill = <T extends object>(mine?: T, theirs?: T) => (mine || theirs ? { ...theirs, ...mine } : undefined) as T | undefined;
+  const groups = {
+    portal: fill(current.portal, inc.portal),
+    finance: fill(current.finance, inc.finance),
+    documents: fill(current.documents, inc.documents),
+    referrals: fill(current.referrals, inc.referrals),
+  };
   return {
     ...current,
+    ...Object.fromEntries(Object.entries(groups).filter(([, v]) => v)),
     stages: [...current.stages, ...inc.stages.filter((s) => !stageIds.has(s.id))],
     tags: [...current.tags, ...inc.tags.filter((t) => !tagIds.has(t.id))],
     templates: [...current.templates, ...inc.templates.filter((t) => !current.templates.some((c) => c.id === t.id))],

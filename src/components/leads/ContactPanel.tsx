@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Mail, MessageCircle, Phone } from "lucide-react";
+import { Copy, Mail, Phone } from "lucide-react";
 import type { SavedLead } from "@/core/lead";
 import { CONTACT_CHANNELS, type ContactChannel, type CrmSettings, type LeadUpdate } from "@/core/crm";
-import { mailtoLink, renderTemplate, whatsappLink } from "@/core/templates";
+import { mailtoLink } from "@/core/templates";
 
 const dateFmt = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /**
- * Contacto rápido: WhatsApp, llamar, email (con plantilla) y copiar datos.
+ * Contacto rápido: email (con plantilla), llamar y copiar datos. Sin WhatsApp: es solo
+ * para clientes, porque pide permiso previo.
  * Cada acción queda registrada en el historial del lead.
  */
 export function ContactPanel({
@@ -21,14 +22,10 @@ export function ContactPanel({
   settings: CrmSettings;
   onLog(update: LeadUpdate): Promise<void>;
 }) {
-  const wa = settings.templates.filter((t) => t.channel === "whatsapp");
   const em = settings.templates.filter((t) => t.channel === "email");
-  const [waId, setWaId] = useState(wa[0]?.id ?? "");
   const [emId, setEmId] = useState(em[0]?.id ?? "");
   const [copied, setCopied] = useState<string>();
-  const waTpl = wa.find((t) => t.id === waId);
   const emTpl = em.find((t) => t.id === emId);
-  const waHref = whatsappLink(lead, waTpl, settings);
   const mailHref = mailtoLink(lead, emTpl, settings);
   const blocked = Boolean(lead.doNotContact);
 
@@ -53,29 +50,6 @@ export function ContactPanel({
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
-        <select className="input py-1.5" value={waId} onChange={(e) => setWaId(e.target.value)} aria-label="Plantilla de WhatsApp">
-          <option value="">WhatsApp sin plantilla</option>
-          {wa.map((t) => (
-            <option key={t.id} value={t.id}>
-              WhatsApp · {t.name}
-            </option>
-          ))}
-        </select>
-        {waHref ? (
-          <a className={`${btn} btn-primary`} href={waHref} target="_blank" rel="noreferrer" onClick={() => log("whatsapp", waTpl?.name)}>
-            <MessageCircle className="size-4" aria-hidden /> Abrir WhatsApp
-          </a>
-        ) : (
-          <button className={btn} disabled title="Sin teléfono válido">
-            <MessageCircle className="size-4" aria-hidden /> Sin teléfono
-          </button>
-        )}
-        {waTpl && waHref && (
-          <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] whitespace-pre-wrap text-fg-2 sm:col-span-2">{renderTemplate(waTpl.body, lead, settings)}</p>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
         <select className="input py-1.5" value={emId} onChange={(e) => setEmId(e.target.value)} aria-label="Plantilla de email">
           <option value="">Email sin plantilla</option>
           {em.map((t) => (
@@ -85,7 +59,7 @@ export function ContactPanel({
           ))}
         </select>
         {mailHref ? (
-          <a className={btn} href={mailHref} onClick={() => log("email", emTpl?.name)}>
+          <a className={`${btn} btn-primary`} href={mailHref} onClick={() => log("email", emTpl?.name)}>
             <Mail className="size-4" aria-hidden /> Escribir email
           </a>
         ) : (
@@ -112,6 +86,8 @@ export function ContactPanel({
           </button>
         )}
       </div>
+
+      <p className="hint">WhatsApp solo está disponible para clientes: escribir en frío va contra sus normas. Cuando acepte, usa &ldquo;Convertir en cliente&rdquo;.</p>
 
       {(lead.contacts?.length ?? 0) > 0 && (
         <div>

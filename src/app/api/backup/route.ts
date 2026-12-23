@@ -1,11 +1,12 @@
 import type { NextRequest } from "next/server";
 import { isBackup } from "@/core/storage";
-import { createStorage, getStorageModule, getStore } from "@/server/registry";
+import { exportBackup, importBackup } from "@/server/backup";
+import { createStorage, getStorageModule } from "@/server/registry";
 import { handle, readJson } from "@/server/http";
 
-/** Descarga una copia completa: búsquedas, resultados y leads guardados (incluida la papelera). */
+/** Descarga una copia completa de los datos de la cuenta. */
 export const GET = handle(async () => {
-  const backup = await getStore().exportAll();
+  const backup = await exportBackup();
   const date = backup.exportedAt.slice(0, 16).replace(/[T:]/g, "-");
   return new Response(JSON.stringify(backup), {
     headers: {
@@ -30,12 +31,12 @@ export const POST = handle(async (request: NextRequest) => {
     }
     const source = createStorage(from);
     if (!source) return Response.json({ error: `Almacenamiento desconocido: ${from}` }, { status: 400 });
-    backup = await source.exportAll();
+    backup = await exportBackup(source);
   } else {
     backup = await readJson(request);
   }
   if (!isBackup(backup)) {
     return Response.json({ error: "El archivo no es una copia de seguridad de Leads Scraping" }, { status: 400 });
   }
-  return Response.json(await getStore().importAll(backup));
+  return Response.json(await importBackup(backup));
 });

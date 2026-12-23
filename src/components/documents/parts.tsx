@@ -3,6 +3,7 @@
 import { Braces, Plus, X } from "lucide-react";
 import { VARIABLES, docTotals, formatAmount, statusLabel, type DocLine, type DocStatus, type DocType } from "@/core/documents";
 import { TAX_LABELS, type TaxRegion } from "@/core/tax";
+import type { DocEvent } from "@/server/documents";
 import { Popover } from "../leads/Popover";
 
 const TONE: Partial<Record<DocStatus, string>> = {
@@ -16,10 +17,25 @@ const TONE: Partial<Record<DocStatus, string>> = {
   rectified: "bg-warning-soft text-warning",
 };
 
-export function DocStatusBadge({ type, status, expired, overdue }: { type: DocType; status: DocStatus; expired?: boolean; overdue?: boolean }) {
+/** Nombres del historial de documentos. */
+export const EVENT_LABEL: Record<DocEvent["type"], string> = {
+  create: "Creado",
+  send: "Enviado",
+  issue: "Emitida",
+  accept: "Aceptado",
+  reject: "Rechazado",
+  paid: "Cobrada",
+  unpaid: "Cobro deshecho",
+  rectify: "Rectificada",
+  delete: "Borrador eliminado",
+  reopen: "Vuelto a borrador",
+  cancel: "Cancelado",
+};
+
+export function DocStatusBadge({ type, status, region, expired, overdue }: { type: DocType; status: DocStatus; region: TaxRegion; expired?: boolean; overdue?: boolean }) {
   if (expired) return <span className="badge bg-warning-soft text-warning">Caducada</span>;
   if (overdue) return <span className="badge bg-danger-soft text-danger">Vencida</span>;
-  return <span className={`badge ${TONE[status] ?? "bg-surface-2 text-fg-2"}`}>{statusLabel(type, status)}</span>;
+  return <span className={`badge ${TONE[status] ?? "bg-surface-2 text-fg-2"}`}>{statusLabel(type, status, region)}</span>;
 }
 
 /** Inserta {variable} en la posición del cursor de un textarea o input. */

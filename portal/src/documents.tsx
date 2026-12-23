@@ -103,6 +103,11 @@ export function DocumentPage({
             {new Intl.DateTimeFormat("es", { dateStyle: "long", timeStyle: "short", timeZone: tz }).format(new Date(acceptance.at))}. ¡Gracias!
           </p>
         )}
+        {isInvoice && doc.status === "cancelled" && (
+          <p class="callout" role="status">
+            Este documento está anulado: no tienes que pagarlo.
+          </p>
+        )}
         <article class="card paper">
           <header class="paper-head">
             <div>
@@ -132,7 +137,7 @@ export function DocumentPage({
           </div>
           {doc.rectifies && (
             <p class="callout">
-              Rectifica la factura <strong>{doc.rectifies.number}</strong> del {day(doc.rectifies.date, "UTC")}.
+              {region === "es" ? "Rectifica la factura" : "Corresponde a la factura"} <strong>{doc.rectifies.number}</strong> del {day(doc.rectifies.date, "UTC")}.
             </p>
           )}
           {doc.html && <div class="prose" dangerouslySetInnerHTML={{ __html: doc.html }} />}
@@ -185,7 +190,7 @@ export function DocumentPage({
             </div>
           )}
           {doc.notes && <p class="desc">{doc.notes}</p>}
-          {isInvoice && (doc.footer || doc.qrSvg) && (
+          {isInvoice && doc.status !== "cancelled" && (doc.footer || doc.qrSvg) && (
             <footer class="paper-foot">
               <div>
                 {doc.footer?.iban && (

@@ -180,8 +180,8 @@ describe("facturas fuera de España", () => {
       const issued = await documentAction(doc.id, { action: "issue" });
       expect(issued).toMatchObject({ status: "issued", region: "intl", totals: { total: 1000 } });
       expect(issued.qrSvg).toBeUndefined();
-      expect(issued.record!.qrUrl).toBeUndefined();
-      expect(await verifyChain()).toMatchObject({ ok: true, invoices: 1 });
+      expect(issued.record).toBeUndefined();
+      expect(await verifyChain()).toMatchObject({ ok: true, invoices: 0 });
 
       const [shown] = (await buildSnapshot((await getStore().getClient(client.id))!)).documents!;
       expect(shown.region).toBe("intl");
@@ -191,6 +191,47 @@ describe("facturas fuera de España", () => {
       await savePortalBrand({ brandName: "Estudio", legalName: "Ana Pérez", legalAddress: "Calle 1", taxId: "1", country: "España" });
       expect((await getDocument(doc.id)).region).toBe("intl");
       await expect(saveDocumentSettings({ iban: "Zelle: x" })).rejects.toThrow(/IBAN/);
+    });
+  });
+});
+
+describe("corregir facturas fuera de España", () => {
+  it("se reabren con su número, se anulan sin borrarse y admiten nota de crédito", async () => {
+    const { run } = await account("Correcciones");
+    await run(async () => {
+      await savePortalBrand({ brandName: "Estudio", legalAddress: "1 Main St", country: "Florida, Estados Unidos" });
+      const client = (await createClient({ name: "Acme LLC", address: "2 Ocean Dr" })).client;
+      const make = async (unitPrice: number) => {
+        const d = await createDocument({ type: "invoice", clientId: client.id });
+        await updateDocument(d.id, { lines: [{ description: "Web", quantity: 1, unitPrice }] });
+        return documentAction(d.id, { action: "issue" });
+      };
+      const year = new Date().getFullYear();
+      const a = await make(100);
+      const b = await make(200);
+      expect([a.number, b.number]).toEqual([`F${year}-0001`, `F${year}-0002`]);
+
+      // Volver a borrador, corregir y finalizar: mismo número, y el siguiente no se altera.
+      await documentAction(a.id, { action: "reopen" });
+      await updateDocument(a.id, { lines: [{ description: "Web", quantity: 1, unitPrice: 150 }] });
+      await expect(deleteDocument(a.id)).rejects.toThrow(/anúlala/);
+      expect(await documentAction(a.id, { action: "issue" })).toMatchObject({ number: `F${year}-0001`, status: "issued", totals: { total: 150 } });
+      expect((await make(1)).number).toBe(`F${year}-0003`);
+
+      // Cobrada: no se reabre ni se anula; la nota de crédito no cambia su estado.
+      await documentAction(b.id, { action: "paid" });
+      await expect(documentAction(b.id, { action: "reopen" })).rejects.toThrow(/cobrada/);
+      await expect(documentAction(b.id, { action: "cancel" })).rejects.toThrow(/cobrada/);
+      const nc = await createRectification(b.id);
+      expect(await documentAction(nc.id, { action: "issue" })).toMatchObject({ number: `NC${year}-0001`, totals: { total: -200 } });
+      expect(await getDocument(b.id)).toMatchObject({ status: "paid", rectifiedBy: { number: `NC${year}-0001` } });
+      await expect(createRectification(b.id)).rejects.toThrow(/Ya tiene/);
+      await documentAction(nc.id, { action: "cancel" });
+      expect((await getDocument(b.id)).rectifiedBy).toBeUndefined();
+
+      expect(await documentAction(a.id, { action: "cancel" })).toMatchObject({ status: "cancelled", number: `F${year}-0001` });
+      const shown = (await buildSnapshot((await getStore().getClient(client.id))!)).documents!.find((d) => d.id === a.id)!;
+      expect(shown.statusLabel).toBe("Anulada");
     });
   });
 });

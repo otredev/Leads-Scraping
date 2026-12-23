@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check, Copy, Eye, EyeOff, FileSignature, MoreHorizontal, Printer, Receipt, RotateCcw, Send, Stamp, Trash2, Undo2, X } from "lucide-react";
-import { VARIABLES, docTypeLabel, formatAmount, longDate, type Document } from "@/core/documents";
+import { invoiceLabel, VARIABLES, docTypeLabel, formatAmount, longDate, type Document } from "@/core/documents";
 import { TAX_LABELS, defaultTax } from "@/core/tax";
 import type { DocEvent, DocumentView } from "@/server/documents";
 import { api, postJson, useData } from "../data/DataProvider";
@@ -12,7 +12,7 @@ import { Dialog, Field } from "../clients/Dialog";
 import { MenuItem, Popover } from "../leads/Popover";
 import { Card, Notice, Skeleton } from "../ui";
 import { DocumentPaper } from "../documents/DocumentPaper";
-import { DocStatusBadge, LinesEditor, VariablePicker, fromDraft, insertAtCursor, toDraft, type LineDraft } from "../documents/parts";
+import { DocStatusBadge, EVENT_LABEL, LinesEditor, VariablePicker, fromDraft, insertAtCursor, toDraft, type LineDraft } from "../documents/parts";
 
 interface Draft {
   title: string;
@@ -41,7 +41,7 @@ const variableLabel = (key: string) => {
   return key;
 };
 
-type Confirm = "send" | "issue" | "accept" | "paid" | "delete";
+type Confirm = "send" | "issue" | "accept" | "paid" | "delete" | "void";
 
 /** Editor de un documento (borrador) o su vista con acciones (enviado, emitido…). */
 export function DocumentEditor() {
@@ -210,6 +210,8 @@ export function DocumentEditor() {
 
   const isDraft = doc.status === "draft";
   const isInvoice = doc.type === "invoice";
+  const es = doc.region === "es";
+  const credit = doc.kind === "R4";
   const clientProjects = projects.filter((p) => p.clientId === doc.clientId);
   const today = new Date().toISOString().slice(0, 10);
 
@@ -223,10 +225,10 @@ export function DocumentEditor() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-2xl font-semibold tracking-tight">{doc.renderedTitle}</h1>
-              <DocStatusBadge type={doc.type} status={doc.status} expired={doc.expired} overdue={isInvoice && doc.status === "issued" && !!doc.dueDate && doc.dueDate < today} />
+              <DocStatusBadge type={doc.type} status={doc.status} region={doc.region} expired={doc.expired} overdue={isInvoice && doc.status === "issued" && !!doc.dueDate && doc.dueDate < today} />
             </div>
             <p className="mt-1 text-sm text-muted">
-              {docTypeLabel(doc.type)}
+              {isInvoice ? invoiceLabel(doc.kind, doc.region) : docTypeLabel(doc.type)}
               {doc.number ? ` ${doc.number}` : ""} ·{" "}
               <Link href={`/clientes/${doc.clientId}`} className="hover:underline">
                 {doc.clientName}
@@ -243,7 +245,7 @@ export function DocumentEditor() {
             )}
             {isDraft && isInvoice && (
               <button className="btn btn-primary" onClick={() => setConfirm("issue")} disabled={busy}>
-                <Stamp className="size-4" aria-hidden /> Emitir factura
+                {es ? <Stamp className="size-4" aria-hidden /> : <Send className="size-4" aria-hidden />} {es ? "Emitir factura" : "Finalizar y enviar"}
               </button>
             )}
             {doc.status === "sent" && (
@@ -295,7 +297,7 @@ export function DocumentEditor() {
                       {doc.visibleToClient ? "Ocultar en el portal" : "Mostrar en el portal"}
                     </MenuItem>
                   )}
-                  {(doc.status === "sent" || doc.status === "rejected") && (
+                  {(doc.status === "sent" || doc.status === "rejected" || (isInvoice && !es && doc.status === "issued")) && (
                     <MenuItem
                       onClick={() => {
                         close();
@@ -326,6 +328,17 @@ export function DocumentEditor() {
                       <X className="size-4" aria-hidden /> Cancelar contrato
                     </MenuItem>
                   )}
+                  {isInvoice && !es && (doc.status === "issued" || (isDraft && doc.number)) && (
+                    <MenuItem
+                      danger
+                      onClick={() => {
+                        close();
+                        setConfirm("void");
+                      }}
+                    >
+                      <X className="size-4" aria-hidden /> Anular {credit ? "nota de crédito" : "factura"}
+                    </MenuItem>
+                  )}
                   {doc.status === "paid" && (
                     <MenuItem
                       onClick={() => {
@@ -336,14 +349,14 @@ export function DocumentEditor() {
                       <Undo2 className="size-4" aria-hidden /> Deshacer cobro
                     </MenuItem>
                   )}
-                  {isInvoice && (doc.status === "issued" || doc.status === "paid") && doc.kind !== "R4" && (
+                  {isInvoice && (doc.status === "issued" || doc.status === "paid") && !credit && (es || !doc.rectifiedBy) && (
                     <MenuItem
                       onClick={() => {
                         close();
                         void act({}, "rectify");
                       }}
                     >
-                      <RotateCcw className="size-4" aria-hidden /> Crear rectificativa
+                      <RotateCcw className="size-4" aria-hidden /> {es ? "Crear rectificativa" : "Crear nota de crédito"}
                     </MenuItem>
                   )}
                   {!isDraft && (
@@ -356,7 +369,7 @@ export function DocumentEditor() {
                       <Copy className="size-4" aria-hidden /> Duplicar como borrador
                     </MenuItem>
                   )}
-                  {isDraft && (
+                  {isDraft && !(isInvoice && doc.number) && (
                     <MenuItem
                       danger
                       onClick={() => {
@@ -382,7 +395,7 @@ export function DocumentEditor() {
         )}
         {doc.rectifiedBy && (
           <p className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-[13px] text-warning">
-            Esta factura está rectificada por{" "}
+            {es ? "Esta factura está rectificada por" : "Esta factura tiene la nota de crédito"}{" "}
             <Link href={`/documentos/${doc.rectifiedBy.id}`} className="font-semibold underline">
               {doc.rectifiedBy.number}
             </Link>
@@ -408,7 +421,7 @@ export function DocumentEditor() {
                 <Field label="Título" className="sm:col-span-2">
                   <input ref={titleRef} className="input" value={draft.title} onChange={(e) => edit("title", e.target.value)} onFocus={() => setFocus("title")} maxLength={200} />
                 </Field>
-                <Field label={isInvoice ? "Fecha de expedición" : "Fecha"} hint={isInvoice ? "No puede ser futura ni anterior a la última factura" : undefined}>
+                <Field label={isInvoice ? "Fecha de expedición" : "Fecha"} hint={isInvoice ? (es ? "No puede ser futura ni anterior a la última factura" : "No puede ser futura") : undefined}>
                   <input className="input" type="date" value={draft.date} onChange={(e) => edit("date", e.target.value)} />
                 </Field>
                 <Field label={isInvoice ? "Vencimiento" : doc.type === "proposal" ? "Válida hasta" : "Fecha fin (opcional)"}>
@@ -537,7 +550,7 @@ export function DocumentEditor() {
                 <ul className="flex flex-col gap-2 text-[13px]">
                   {events.map((e, i) => (
                     <li key={i}>
-                      <span className="text-muted">{new Date(e.at).toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</span> · {e.type === "issue" ? "Emitida" : e.type === "accept" ? "Aceptado" : e.type === "send" ? "Enviado" : e.type === "paid" ? "Cobrada" : e.type === "create" ? "Creado" : e.type}
+                      <span className="text-muted">{new Date(e.at).toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</span> · {EVENT_LABEL[e.type]}
                       {e.detail && <span className="block text-xs text-muted">{e.detail}</span>}
                     </li>
                   ))}
@@ -581,7 +594,7 @@ export function DocumentEditor() {
       )}
       {confirm === "issue" && (
         <Dialog
-          title="Emitir factura"
+          title={es ? "Emitir factura" : "Finalizar y enviar"}
           onClose={() => setConfirm(undefined)}
           busy={busy}
           footer={
@@ -590,21 +603,56 @@ export function DocumentEditor() {
                 Cancelar
               </button>
               <button className="btn btn-primary" onClick={() => void act({ action: "issue" })} disabled={busy}>
-                Emitir {formatAmount(doc.totals.total, doc.currency)}
+                {es ? "Emitir" : "Finalizar"} {formatAmount(doc.totals.total, doc.currency)}
               </button>
             </>
           }
         >
           <div className="flex flex-col gap-3 text-sm text-fg-2">
-            <p>
+            {!es && (
+              <p>
+                {doc.number ? (
+                  <>
+                    Conserva su número, <strong className="text-fg">{doc.number}</strong>.
+                  </>
+                ) : (
+                  "Se le asignará el siguiente número."
+                )}{" "}
+                Tu cliente la verá en su portal si lo tiene activo; por email no se envía nada, así que en ese caso mándale el PDF. Si te equivocas, podrás volverla a borrador
+                o anularla mientras no esté cobrada.
+              </p>
+            )}
+            {es && <p>
               Se le asignará el siguiente número de la serie y quedará registrada con su huella. <strong className="text-fg">Después no se podrá modificar ni borrar</strong>: si
               hay un error, se corrige con una factura rectificativa.
-            </p>
+            </p>}
             <p>Revisa antes la fecha ({longDate(doc.date)}), los datos del cliente y los importes.</p>
             {doc.missing.length > 0 && (
               <p className="rounded-lg bg-warning-soft px-3 py-2 text-warning">Faltan datos en el texto ({doc.missing.map(variableLabel).join(", ")}): aparecerán como [variable].</p>
             )}
           </div>
+        </Dialog>
+      )}
+      {confirm === "void" && (
+        <Dialog
+          title={credit ? "Anular nota de crédito" : "Anular factura"}
+          onClose={() => setConfirm(undefined)}
+          busy={busy}
+          footer={
+            <>
+              <button className="btn" onClick={() => setConfirm(undefined)} disabled={busy}>
+                Cancelar
+              </button>
+              <button className="btn border-danger text-danger" onClick={() => void act({ action: "cancel" })} disabled={busy}>
+                Anular {doc.number}
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-fg-2">
+            Quedará guardada como anulada con su número, y tu cliente la verá así en su portal. No se puede deshacer; si solo quieres corregir algo, usa &ldquo;Volver a
+            borrador&rdquo;.
+          </p>
         </Dialog>
       )}
       {confirm === "accept" && (

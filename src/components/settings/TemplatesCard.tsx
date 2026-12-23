@@ -54,7 +54,7 @@ export function TemplatesCard({ settings }: { settings: CrmSettings }) {
   }
 
   return (
-    <Card title="Plantillas de mensaje" description="Para WhatsApp y email desde la ficha de cada lead">
+    <Card title="Plantillas de mensaje" description="Email para tus leads y WhatsApp para tus clientes">
       <div className="flex flex-col gap-4">
         {notice && (
           <Notice tone={notice.tone} onClose={() => setNotice(undefined)}>
@@ -83,7 +83,7 @@ export function TemplatesCard({ settings }: { settings: CrmSettings }) {
                   <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" onClick={() => setOpen(isOpen ? undefined : i)} aria-expanded={isOpen}>
                     <Icon className="size-4 shrink-0 text-muted" aria-hidden />
                     <span className="truncate font-medium">{t.name || "Sin nombre"}</span>
-                    <span className="text-xs text-muted">{t.channel === "email" ? "Email" : "WhatsApp"}</span>
+                    <span className="text-xs text-muted">{t.channel === "email" ? "Email · leads" : "WhatsApp · clientes"}</span>
                   </button>
                   <button
                     className="btn btn-ghost size-8 p-0 text-muted hover:text-danger"
@@ -102,8 +102,8 @@ export function TemplatesCard({ settings }: { settings: CrmSettings }) {
                       <div className="grid grid-cols-[1fr_auto] gap-2">
                         <input className="input" value={t.name} onChange={(e) => edit(i, { name: e.target.value })} placeholder="Nombre" aria-label="Nombre de la plantilla" maxLength={40} />
                         <select className="input w-auto" value={t.channel} onChange={(e) => edit(i, { channel: e.target.value as TemplateChannel })} aria-label="Canal">
-                          <option value="whatsapp">WhatsApp</option>
-                          <option value="email">Email</option>
+                          <option value="whatsapp">WhatsApp (clientes)</option>
+                          <option value="email">Email (leads)</option>
                         </select>
                       </div>
                       {t.channel === "email" && (
@@ -118,7 +118,7 @@ export function TemplatesCard({ settings }: { settings: CrmSettings }) {
                       />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                      <span className="label">Vista previa (lead de ejemplo)</span>
+                      <span className="label">Vista previa (negocio de ejemplo)</span>
                       <div className="rounded-lg bg-surface-2 p-3 text-[13px] whitespace-pre-wrap text-fg-2">
                         {t.channel === "email" && t.subject && <p className="mb-2 font-medium text-fg">{renderTemplate(t.subject, SAMPLE, settings)}</p>}
                         {renderTemplate(t.body, SAMPLE, settings) || <span className="text-muted">Escribe el texto…</span>}
@@ -135,7 +135,7 @@ export function TemplatesCard({ settings }: { settings: CrmSettings }) {
           <button
             className="btn btn-sm"
             onClick={() => {
-              setList((l) => [...l, { name: "Nueva plantilla", channel: "whatsapp", body: "Hola {nombre}, " }]);
+              setList((l) => [...l, { name: "Nueva plantilla", channel: "email", subject: "", body: "Hola {nombre}, " }]);
               setOpen(list.length);
             }}
           >

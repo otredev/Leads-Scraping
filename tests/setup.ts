@@ -8,6 +8,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "leads-tests-"));
 process.env.DATA_DIR = dir;
 process.env.STORAGE = "json-file";
 process.env.REMINDERS = "off";
+process.env.BACKUP_DIR = path.join(dir, "backups");
 process.env.TZ = "Europe/Madrid";
 for (const key of ["MONGODB_URI", "PORTAL_URL", "PORTAL_SECRET", "MCP_TOKEN", "REGISTRATION", "RESEND_API_KEY", "EMAIL_FROM", "APP_URL"]) delete process.env[key];
 

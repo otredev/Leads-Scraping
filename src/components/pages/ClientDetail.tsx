@@ -1,5 +1,6 @@
 "use client";
 
+import { WhatsAppButton } from "../clients/WhatsAppButton";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -175,6 +176,7 @@ export function ClientDetail() {
         </div>
         {client && (
           <div className="flex items-center gap-2">
+            <WhatsAppButton client={client} />
             <button className="btn" onClick={() => setEditing(true)}>
               <Pencil className="size-4" aria-hidden /> Editar
             </button>

@@ -7,7 +7,7 @@ import { buildFields } from "@/core/fields";
 import { queryLeads, type LeadFilters, type LeadSort } from "@/core/query";
 import { autoTags, leadScore } from "@/core/score";
 import { taskBucket, googleCalendarLink, hasDue } from "@/core/calendar";
-import { mailtoLink, renderTemplate, whatsappLink } from "@/core/templates";
+import { clientAsLead, mailtoLink, renderTemplate, whatsappLink } from "@/core/templates";
 import { otrelinkBrief, otrelinkPrompt } from "@/core/otrelink";
 import { createTag, saveResults, trashSaved, updateSaved } from "../crm";
 import { enrichers, getProvider, getStore, providers } from "../registry";
@@ -588,33 +588,43 @@ export function createMcpServer() {
     {
       title: "Preparar mensaje",
       description:
-        "Rellena una plantilla (WhatsApp o email) con los datos del lead y devuelve el texto y el enlace para abrirlo. No envía nada. Tras enviarlo, registra el contacto con log_contact.",
+        "Rellena una plantilla y devuelve el texto y el enlace para abrirlo. No envía nada. Con leadId: solo email (a un lead no se le escribe por WhatsApp: pide permiso previo). Con clientId: WhatsApp o email. Tras escribir a un lead, registra el contacto con log_contact.",
       inputSchema: {
-        leadId: z.string(),
+        leadId: z.string().optional(),
+        clientId: z.string().optional(),
         templateId: z.string().optional().describe("Id o nombre de la plantilla (get_overview las lista)"),
-        channel: z.enum(["whatsapp", "email"]).optional().describe("Si no hay plantilla: canal del mensaje"),
+        channel: z.enum(["whatsapp", "email"]).optional().describe("Si no hay plantilla: canal del mensaje. Por defecto, email para leads y WhatsApp para clientes"),
         text: z.string().max(4000).optional().describe("Texto propio en lugar de una plantilla; admite {nombre}, {categoria}…"),
       },
       annotations: { readOnlyHint: true },
     },
-    run(async (a: { leadId: string; templateId?: string; channel?: "whatsapp" | "email"; text?: string }) => {
+    run(async (a: { leadId?: string; clientId?: string; templateId?: string; channel?: "whatsapp" | "email"; text?: string }) => {
+      if (Boolean(a.leadId) === Boolean(a.clientId)) throw badRequest("Indica leadId o clientId (uno de los dos).");
       const store = getStore();
-      const [lead, settings] = await Promise.all([store.getSavedLead(a.leadId), store.getSettings()]);
-      if (!lead) throw badRequest("Lead no encontrado");
-      if (lead.doNotContact) throw badRequest(`"${lead.name}" está marcado como "no contactar".`);
-      let tpl = a.templateId ? settings.templates.find((t) => t.id === a.templateId || norm(t.name) === norm(a.templateId!)) : undefined;
-      if (a.templateId && !tpl) throw badRequest(`Plantilla desconocida: ${a.templateId}`);
-      const channel = tpl?.channel ?? a.channel ?? "whatsapp";
+      const settings = await store.getSettings();
+      const client = a.clientId ? await store.getClient(a.clientId) : undefined;
+      if (a.clientId && !client) throw badRequest("Cliente no encontrado");
+      const saved = a.leadId ? await store.getSavedLead(a.leadId) : undefined;
+      if (a.leadId && !saved) throw badRequest("Lead no encontrado");
+      if (saved?.doNotContact) throw badRequest(`"${saved.name}" está marcado como "no contactar".`);
+      const to = client ? clientAsLead(client) : saved!;
+      const defaultChannel = client ? "whatsapp" : "email";
+      const wanted = a.channel;
+      const matches = a.templateId ? settings.templates.filter((t) => t.id === a.templateId || norm(t.name) === norm(a.templateId!)) : [];
+      if (a.templateId && !matches.length) throw badRequest(`Plantilla desconocida: ${a.templateId}`);
+      let tpl = matches.find((t) => t.channel === (wanted ?? defaultChannel)) ?? matches[0];
+      const channel = wanted ?? tpl?.channel ?? defaultChannel;
+      if (channel === "whatsapp" && !client) throw badRequest("WhatsApp es solo para clientes: a un lead escríbele por email o llámale.");
+      if (tpl && tpl.channel !== channel && !a.text) throw badRequest(`La plantilla no es de ${channel === "whatsapp" ? "WhatsApp" : "email"}`);
       if (a.text) tpl = { id: "custom", name: "Personalizado", channel, body: a.text, subject: tpl?.subject };
-      if (tpl && channel === "whatsapp" && tpl.channel !== "whatsapp" && !a.text) throw badRequest("La plantilla no es de WhatsApp");
-      const link = channel === "whatsapp" ? whatsappLink(lead, tpl, settings) : mailtoLink(lead, tpl, settings);
+      const link = channel === "whatsapp" ? whatsappLink(client!, tpl, settings) : mailtoLink(to, tpl, settings);
       return {
-        lead: lead.name,
+        to: to.name,
         channel,
-        subject: tpl?.subject ? renderTemplate(tpl.subject, lead, settings) : undefined,
-        text: tpl ? renderTemplate(tpl.body, lead, settings) : "",
+        subject: tpl?.subject ? renderTemplate(tpl.subject, to, settings) : undefined,
+        text: tpl ? renderTemplate(tpl.body, to, settings) : "",
         link: link ?? null,
-        warning: link ? undefined : channel === "whatsapp" ? "El lead no tiene un teléfono válido" : "El lead no tiene email",
+        warning: link ? undefined : channel === "whatsapp" ? "El cliente no tiene un teléfono válido" : "No tiene email",
         template: tpl?.name,
       };
     }),

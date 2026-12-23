@@ -303,19 +303,30 @@ export function SocialLinks({ socials, compact }: { socials: Socials; compact?: 
   const list = SOCIAL_NETWORKS.filter((n) => socials[n.id]);
   return (
     <span className={`flex flex-wrap ${compact ? "gap-1" : "gap-1.5"}`}>
-      {list.map((n) => (
-        <a
-          key={n.id}
-          href={socials[n.id]}
-          target="_blank"
-          rel="noreferrer"
-          title={`${n.label}: ${socials[n.id]}`}
-          className={`badge border border-line text-fg-2 hover:border-line-strong hover:text-fg ${compact ? "px-1.5 text-[11px]" : ""}`}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {compact ? SOCIAL_SHORT[n.id] : n.label}
-        </a>
-      ))}
+      {list.map((n) =>
+        // El WhatsApp de un lead se muestra, pero no se abre desde aquí (solo se escribe a clientes).
+        n.id === "whatsapp" ? (
+          <span
+            key={n.id}
+            title={`Tiene ${n.label}. Solo se escribe por WhatsApp a clientes.`}
+            className={`badge border border-line text-muted ${compact ? "px-1.5 text-[11px]" : ""}`}
+          >
+            {compact ? SOCIAL_SHORT[n.id] : n.label}
+          </span>
+        ) : (
+          <a
+            key={n.id}
+            href={socials[n.id]}
+            target="_blank"
+            rel="noreferrer"
+            title={`${n.label}: ${socials[n.id]}`}
+            className={`badge border border-line text-fg-2 hover:border-line-strong hover:text-fg ${compact ? "px-1.5 text-[11px]" : ""}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {compact ? SOCIAL_SHORT[n.id] : n.label}
+          </a>
+        ),
+      )}
     </span>
   );
 }

@@ -37,7 +37,23 @@ Cada categoría tiene su propia dirección (por ejemplo `/ajustes?seccion=crm`),
 
 ## Copias de seguridad
 
-**Descargar copia** genera un JSON con todo: búsquedas, resultados, leads (incluida la papelera), ajustes, tareas, clientes y proyectos.
+**Descargar copia** genera un archivo JSON con todos los datos de tu cuenta:
+
+- Búsquedas, resultados y leads (incluida la papelera).
+- Clientes, proyectos y tareas.
+- Propuestas, contratos, facturas y plantillas, con su **numeración** e historial.
+- Gastos, mensajes con clientes, referidos y sus pagos.
+- Ajustes: etapas, etiquetas, plantillas de mensaje y datos de tu negocio.
+
+**No incluye** tu usuario y contraseña, los secretos de `.env.local`, los dispositivos con notificaciones, los avisos de `/admin` ni el registro de aceptaciones y visitas que guarda el portal en Cloudflare.
+
+### Copia automática
+
+La app guarda sola **una copia al día** mientras está encendida, en la carpeta `backups` del proyecto, y conserva las últimas 30. En esta misma tarjeta ves cuándo fue la última y puedes hacer una al momento. Para que sobreviva si se estropea el PC, pon en `.env.local` una carpeta sincronizada, por ejemplo `BACKUP_DIR=C:/Users/tu-usuario/OneDrive/Copias-Leads`, y reinicia.
+
+> Las copias **no van cifradas** y llevan datos de tus clientes: no las compartas.
+
+### Restaurar
 
 **Restaurar desde archivo** solo añade lo que falte; nunca sobrescribe. El formato es el mismo con MongoDB o con ficheros locales, así que también sirve para pasar de uno a otro.
 

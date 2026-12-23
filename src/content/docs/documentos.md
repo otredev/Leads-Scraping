@@ -57,7 +57,14 @@ El **país** de tus datos legales decide el tipo de factura. Fuera de España:
 - Dice *Impuesto*, *Retención*, *ID fiscal* y *Subtotal* en lugar de IVA, IRPF, NIF y base imponible. Si ninguna línea lleva impuesto, no se muestra.
 - En **Cómo te pagan** puedes escribir lo que quieras: cuenta y routing, CLABE, Zelle, PayPal…
 
-Una factura emitida conserva el tipo con el que se emitió, aunque cambies de país.
+Además es más flexible:
+
+- **Finalizar y enviar** le pone número y la muestra en el portal del cliente. No se envía a ninguna autoridad ni por email.
+- **Volver a borrador** (menú ⋯) te deja corregirla mientras no esté cobrada. Conserva su número y el cliente deja de verla hasta que la finalices otra vez.
+- **Anular factura** la deja guardada como *Anulada*. No se borra, para que no falte un número.
+- **Crear nota de crédito** (serie `NC2026-…`) es para devoluciones o descuentos de una factura ya enviada o cobrada. La factura original no cambia de estado.
+
+Una factura conserva el tipo con el que se emitió, aunque cambies de país.
 
 > Muchos países de Latinoamérica obligan a sus negocios a emitir **factura electrónica** a través de su sistema oficial. Esta app no lo hace: si estás dado de alta en uno de ellos, usa sus facturas solo como documento de cobro.
 

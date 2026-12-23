@@ -367,7 +367,7 @@ export function LeadDrawer({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <p className="hint">Para personas que han pedido no volver a ser contactadas (RGPD). Se ocultan por defecto y no se exportan salvo que lo pidas.</p>
+              <p className="hint">Para personas que han pedido no volver a ser contactadas. Se ocultan por defecto y no se exportan salvo que lo pidas.</p>
               <div className="flex gap-2">
                 <input className="input" placeholder="Motivo (opcional)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Motivo" />
                 <button

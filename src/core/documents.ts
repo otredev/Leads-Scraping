@@ -5,10 +5,11 @@
  *   {proyecto.hitos}…). Mientras es borrador, las variables se rellenan con los
  *   datos actuales del cliente y del proyecto; al enviarlo (o emitir la
  *   factura) se congela el texto y los datos de las partes.
- * - Las facturas emitidas no se pueden cambiar: se corrigen con una
- *   rectificativa. Cada factura emitida genera un registro encadenado con la
- *   huella SHA-256 del formato de la AEAT (sistema "NO VERI*FACTU"). El QR tributario
- *   solo lo llevan las de España (ver src/core/tax.ts).
+ * - En España, las facturas emitidas no se pueden cambiar: se corrigen con una
+ *   rectificativa. Fuera, se pueden volver a borrador o anular conservando su
+ *   número, y para devoluciones hay notas de crédito. Cada factura española emitida genera un registro encadenado con la
+ *   huella SHA-256 del formato de la AEAT (sistema "NO VERI*FACTU") y su QR
+ *   tributario (ver src/core/tax.ts).
  *
  * Código puro: lo usan la API, la página, el MCP y el portal.
  */
@@ -39,10 +40,12 @@ export type DocStatus = keyof typeof DOC_STATUSES;
 export const STATUSES_BY_TYPE: Record<DocType, DocStatus[]> = {
   proposal: ["draft", "sent", "accepted", "rejected"],
   contract: ["draft", "sent", "accepted", "cancelled"],
-  invoice: ["draft", "issued", "paid", "rectified"],
+  invoice: ["draft", "issued", "paid", "rectified", "cancelled"],
 };
 
-export function statusLabel(type: DocType, status: DocStatus) {
+export function statusLabel(type: DocType, status: DocStatus, region: TaxRegion = "es") {
+  if (type === "invoice" && status === "cancelled") return "Anulada";
+  if (type === "invoice" && status === "issued" && region === "intl") return "Finalizada";
   if (type === "contract" && status === "accepted") return "Firmado";
   if (type === "proposal" && status === "accepted") return "Aceptada";
   if (type === "proposal" && status === "rejected") return "Rechazada";
@@ -331,8 +334,12 @@ export function missingVariables(text: string, values: Record<string, string>): 
 // ── Numeración ──
 
 export const yearOf = (date: string) => date.slice(0, 4);
-/** Serie de facturas por año: F2026- y R2026- (rectificativas). */
-export const invoiceSeries = (kind: InvoiceKind, date: string) => `${kind === "R4" ? "R" : "F"}${yearOf(date)}-`;
+/** Serie de facturas por año: F2026-, R2026- (rectificativas) y NC2026- (notas de crédito, fuera de España). */
+export const invoiceSeries = (kind: InvoiceKind, date: string, region: TaxRegion = "es") =>
+  `${kind === "R4" ? (region === "es" ? "R" : "NC") : "F"}${yearOf(date)}-`;
+
+/** "Factura", "Factura rectificativa" o "Nota de crédito". */
+export const invoiceLabel = (kind: InvoiceKind | undefined, region: TaxRegion) => (kind !== "R4" ? "Factura" : region === "es" ? "Factura rectificativa" : "Nota de crédito");
 export const formatNumber = (series: string, seq: number, width = 4) => `${series}${String(seq).padStart(width, "0")}`;
 
 // ── Registro de facturación (huella y QR de la AEAT) ──

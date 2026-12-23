@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { docTypeLabel, formatAmount, longDate, type DocumentSettings, type Party } from "@/core/documents";
+import { docTypeLabel, formatAmount, invoiceLabel, longDate, type DocumentSettings, type Party } from "@/core/documents";
 import { TAX_LABELS, paymentText, showsTax, type TaxRegion } from "@/core/tax";
 import { renderMarkdown } from "@/lib/markdown";
 import type { DocumentView } from "@/server/documents";
@@ -38,10 +38,13 @@ export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?:
   const withTax = showsTax(doc.region, doc.lines);
   const isInvoice = doc.type === "invoice";
   const money = (n: number) => formatAmount(n, doc.currency);
-  const label = isInvoice ? (doc.kind === "R4" ? "Factura rectificativa" : "Factura") : docTypeLabel(doc.type);
+  const label = isInvoice ? invoiceLabel(doc.kind, doc.region) : docTypeLabel(doc.type);
 
   return (
     <article className="print-area relative mx-auto w-full max-w-[820px] rounded-card border border-line bg-white px-6 py-8 text-[#1a1a1a] shadow-card sm:px-12 sm:py-12 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+      {isInvoice && doc.status === "cancelled" && (
+        <span className="absolute top-4 right-4 rounded-md border border-[#c33] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[#c33] uppercase">Anulada</span>
+      )}
       {doc.status === "draft" && (
         <span className="absolute top-4 right-4 rounded-md border border-dashed border-[#bbb] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[#888] uppercase">
           Borrador
@@ -55,7 +58,7 @@ export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?:
         </div>
         <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 text-[13px]">
           <dt className="text-[#777]">{isInvoice ? "Número" : "Referencia"}</dt>
-          <dd className="text-right font-medium">{doc.number ?? (isInvoice ? "Al emitir" : "—")}</dd>
+          <dd className="text-right font-medium">{doc.number ?? (isInvoice ? (doc.region === "es" ? "Al emitir" : "Al finalizar") : "—")}</dd>
           <dt className="text-[#777]">{isInvoice ? "Fecha de expedición" : "Fecha"}</dt>
           <dd className="text-right">{longDate(doc.date)}</dd>
           {doc.dueDate && (
@@ -74,7 +77,7 @@ export function DocumentPaper({ doc, settings }: { doc: DocumentView; settings?:
 
       {doc.rectifies && (
         <p className="mb-6 rounded-lg bg-[#f4f4f4] px-3 py-2 text-[13px]">
-          Rectifica la factura <strong>{doc.rectifies.number}</strong> del {longDate(doc.rectifies.date)}.
+          {doc.region === "es" ? "Rectifica la factura" : "Corresponde a la factura"} <strong>{doc.rectifies.number}</strong> del {longDate(doc.rectifies.date)}.
         </p>
       )}
 

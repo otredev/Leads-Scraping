@@ -651,7 +651,7 @@ const REQUIRED_TABLES = [
   "calendar_feeds",
 ];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 10;
+const PORTAL_BUILD = 11;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();

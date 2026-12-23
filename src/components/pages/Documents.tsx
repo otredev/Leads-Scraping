@@ -9,7 +9,7 @@ import type { DocEvent, DocumentView } from "@/server/documents";
 import { api } from "../data/DataProvider";
 import { Dialog } from "../clients/Dialog";
 import { Card, EmptyState, Loading, Notice, PageHeader, RowsSkeleton, StatCard, StatCardSkeleton } from "../ui";
-import { DocStatusBadge } from "../documents/parts";
+import { DocStatusBadge, EVENT_LABEL } from "../documents/parts";
 import { DocumentSettingsDialog, NewDocumentDialog, TemplateForm } from "../documents/dialogs";
 
 type Tab = DocType | "templates";
@@ -208,7 +208,7 @@ export function Documents() {
                       {d.acceptance ? `${d.type === "contract" ? "Firmado" : "Aceptada"} por ${d.acceptance.name}` : d.dueDate && d.type !== "contract" ? `${d.type === "invoice" ? "Vence" : "Válida hasta"} ${fmtDay(d.dueDate)}` : ""}
                     </span>
                     <span>
-                      <DocStatusBadge type={d.type} status={d.status} expired={d.expired} overdue={d.type === "invoice" && d.status === "issued" && !!d.dueDate && d.dueDate < today} />
+                      <DocStatusBadge type={d.type} status={d.status} region={d.region} expired={d.expired} overdue={d.type === "invoice" && d.status === "issued" && !!d.dueDate && d.dueDate < today} />
                     </span>
                   </Link>
                 </li>
@@ -300,13 +300,15 @@ function ChainStatus() {
   if (!v) return null;
   return (
     <div className="flex items-center gap-2">
-      <span
+      {v.invoices > 0 && (
+        <span
         className={`badge ${v.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}
         title={v.ok ? "Cada factura emitida conserva su huella y está encadenada con la anterior" : v.problems.join("\n")}
       >
         {v.ok ? <ShieldCheck className="size-3.5" aria-hidden /> : <ShieldAlert className="size-3.5" aria-hidden />}
         {v.ok ? `Registro íntegro · ${v.invoices} ${v.invoices === 1 ? "factura" : "facturas"}` : `${v.problems.length} problemas en el registro`}
-      </span>
+        </span>
+      )}
       <button
         className="btn btn-sm"
         onClick={() =>
@@ -346,17 +348,3 @@ function ChainStatus() {
     </div>
   );
 }
-
-const EVENT_LABEL: Record<DocEvent["type"], string> = {
-  create: "Creado",
-  send: "Enviado",
-  issue: "Factura emitida",
-  accept: "Aceptado",
-  reject: "Rechazado",
-  paid: "Cobrada",
-  unpaid: "Cobro deshecho",
-  rectify: "Rectificada",
-  delete: "Borrador eliminado",
-  reopen: "Vuelto a borrador",
-  cancel: "Cancelado",
-};

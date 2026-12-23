@@ -20,7 +20,7 @@ order: 3
 Al pulsar un lead se abre su ficha con:
 
 - **Etapa y color**.
-- **Contactar**: WhatsApp o email con plantilla, llamar o copiar datos (ver [Contacto y plantillas](/ayuda/contacto)).
+- **Contactar**: email con plantilla, llamar o copiar datos (ver [Contacto y plantillas](/ayuda/contacto)).
 - **Tareas** (ver [Tareas, calendario y avisos](/ayuda/tareas)).
 - **Página web**: encargo para crear su página en Otrelink con Claude (ver [Claude y Otrelink](/ayuda/claude)).
 - **Datos de contacto**, redes sociales y **Completar redes y emails**.
@@ -47,7 +47,7 @@ Suma puntos por tener email (25), teléfono (20) y web (15), por la valoración 
 
 Selecciona filas (o todos los filtrados) para cambiar etapa, añadir o quitar etiquetas, color, marcar "no contactar", **actualizar datos**, **completar redes y emails** o enviar a la papelera.
 
-## No contactar (RGPD)
+## No contactar
 
 Marca con un motivo a quien pide no ser contactado. Se ocultan por defecto (y por tanto no se exportan), los botones de contacto se desactivan y, si el negocio vuelve a aparecer en una búsqueda, la app te avisa. Más en [Buenas prácticas legales](/ayuda/legal).
 

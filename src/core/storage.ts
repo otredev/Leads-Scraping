@@ -34,6 +34,8 @@ export interface Backup {
   messages?: Message[];
   /** Referidos (personas que te recomiendan) y sus comisiones pagadas. */
   referrers?: Referrer[];
+  /** Numeración e historial de documentos (ver src/server/backup.ts). */
+  meta?: Record<string, unknown>;
 }
 
 export interface ImportSummary {
