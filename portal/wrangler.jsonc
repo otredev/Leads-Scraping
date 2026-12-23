@@ -17,6 +17,10 @@
 		// Adonde lleva el enlace corto de un referido (/r/CODIGO → SITE_URL/?ref=CODIGO).
 		"SITE_URL": "https://otredev.pages.dev"
 	},
+	// Limpieza diaria: borra los avisos del panel /admin de más de 30 días.
+	"triggers": {
+		"crons": ["17 5 * * *"]
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",

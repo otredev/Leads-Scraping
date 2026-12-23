@@ -180,6 +180,8 @@ export interface PortalBrandSettings {
   legalName?: string;
   taxId?: string;
   legalAddress?: string;
+  /** País desde el que trabajas (legislación aplicable en las páginas legales del portal). */
+  country?: string;
   registry?: string;
   /** No ofrecer avisos push a los clientes en su portal (por defecto se ofrecen). */
   clientPushOff?: boolean;

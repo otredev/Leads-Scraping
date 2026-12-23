@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { projectProgress, projectTotals, statusLabel, type Client } from "@/core/clients";
 import type { CrmSettings, PortalBrandSettings } from "@/core/crm";
 import { docTotals, docTypeLabel, statusLabel as docStatusLabel } from "@/core/documents";
-import { PORTAL_SITE_VERSION, PORTAL_SNAPSHOT_VERSION, type PortalBrand, type PortalDocument, type PortalSite, type PortalSnapshot, type PortalStatus } from "@/core/portal";
+import { isSpain, PORTAL_SITE_VERSION, PORTAL_SNAPSHOT_VERSION, type PortalBrand, type PortalDocument, type PortalSite, type PortalSnapshot, type PortalStatus } from "@/core/portal";
 import { getStore } from "./registry";
 import { clientPushKey } from "./client-push";
 import { currentTenant } from "./tenant";
@@ -41,7 +41,7 @@ export async function portalFetch(path: string, init: RequestInit = {}) {
 }
 
 /** Versión del portal que espera esta app (la de portal/src/index.tsx). */
-const PORTAL_BUILD = 8;
+const PORTAL_BUILD = 9;
 
 /** Qué le pasa al portal publicado: código antiguo o migraciones sin aplicar. */
 async function portalDiagnosis(): Promise<string | undefined> {
@@ -108,7 +108,8 @@ function brandOf(b: PortalBrandSettings = {}): PortalBrand {
 /** Marca y datos legales comunes a todo el portal (páginas /legal/*). */
 export async function buildSite(): Promise<PortalSite> {
   const b = (await getStore().getSettings()).portal ?? {};
-  const legal = { holder: b.legalName, taxId: b.taxId, address: b.legalAddress, registry: b.registry };
+  // El identificador fiscal solo se publica en España (lo exige la LSSI): en otros países puede ser un número personal, como el SSN.
+  const legal = { country: b.country, holder: b.legalName, taxId: isSpain(b.country) ? b.taxId : undefined, address: b.legalAddress, registry: b.registry };
   return {
     version: PORTAL_SITE_VERSION,
     brand: brandOf(b),

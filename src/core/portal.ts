@@ -103,11 +103,16 @@ export interface PortalSnapshot {
   owner?: string;
 }
 
-/** Datos legales del titular del portal (aviso legal, LSSI art. 10). */
+/** ¿Es España? Solo entonces las páginas legales citan el RGPD, la LSSI y la AEPD. */
+export const isSpain = (country?: string) => /^(españa|espana|spain|es)$/i.test(country?.trim() ?? "");
+
+/** Datos legales del titular del portal (páginas /legal/*). */
 export interface PortalLegal {
+  /** País desde el que trabajas: decide la legislación aplicable y la plantilla. */
+  country?: string;
   /** Nombre y apellidos o razón social. */
   holder?: string;
-  /** NIF / CIF. */
+  /** NIF / CIF. Solo se publica en España (en otros países puede ser un número personal). */
   taxId?: string;
   /** Domicilio. */
   address?: string;

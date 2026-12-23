@@ -61,7 +61,9 @@ Y en el `.env.local` de la app: `PORTAL_URL=http://localhost:8787` con el mismo 
 
 ## Páginas legales
 
-`/legal/aviso-legal`, `/legal/privacidad` y `/legal/cookies`, enlazadas en el pie de todas las páginas. Se generan con los datos legales que rellenas en tu app (**Ajustes → Portal del cliente → Datos legales**), que los publica al guardar en la tabla `site` (migración `0002_site.sql`). Mientras falte algún dato, la página lo indica. Son plantillas orientativas para España, no asesoramiento legal.
+`/legal/aviso-legal`, `/legal/privacidad` y `/legal/cookies`, enlazadas en el pie de todas las páginas. Se generan con los datos legales que rellenas en tu app (**Ajustes → Portal del cliente → Datos legales**), que los publica al guardar en la tabla `site` (migración `0002_site.sql`). Son plantillas orientativas, no asesoramiento legal.
+
+La plantilla depende del **país** de los datos legales: con España cita la LSSI, el RGPD y la AEPD y marca los datos obligatorios que falten; con cualquier otro (o vacío) usa un texto general, omite lo vacío y no publica tu identificación fiscal.
 
 ## Documentos
 
@@ -111,7 +113,7 @@ Una página solo para ti, que puedes instalar en el móvil, con la lista de avis
 3. Instálalo: en Android, menú del navegador → **Instalar aplicación**; en iPhone, **Compartir → Añadir a pantalla de inicio** y ábrelo desde el icono (en iPhone los avisos solo funcionan así).
 4. Pulsa **Activar notificaciones** y, para comprobarlo, **Enviar prueba**.
 
-- Al abrir la lista, los avisos nuevos se resaltan y quedan leídos. Se guardan los últimos 1000.
+- Al abrir la lista, los avisos nuevos se resaltan y quedan leídos. Se borran a los 30 días (tarea diaria de `triggers.crons`), al desactivar el portal de su cliente o al superar los 1000.
 - La sesión dura 180 días. Si cambias la contraseña (`wrangler secret put ADMIN_PASSWORD` otra vez), se cierran todas las sesiones. Tras 5 intentos fallidos desde la misma IP hay que esperar 15 minutos.
 - Las claves push (VAPID) del panel se generan solas la primera vez y se guardan en la tabla `admin_meta`. Tu app reenvía sus avisos con `POST /api/admin/notify` `{ kind?, title, body?, tag? }`.
 - Migración `0007_admin.sql` (tablas `admin_notifications`, `admin_push`, `admin_meta` y `admin_attempts`).

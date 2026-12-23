@@ -41,11 +41,22 @@ export interface AdminNotice {
   body?: string;
   /** Agrupa los avisos en el móvil: uno nuevo con la misma etiqueta sustituye al anterior. */
   tag?: string;
+  /** Cliente al que se refiere (para borrarlo con su portal). */
+  clientId?: string;
 }
+
+/** Borra los avisos de más de 30 días (cada día, con el cron de wrangler.jsonc). */
+export const purgeNotices = (db: D1Database, now = Date.now()) =>
+  db
+    .prepare("DELETE FROM admin_notifications WHERE created_at < ?")
+    .bind(new Date(now - KEEP_DAYS * 86400_000).toISOString())
+    .run();
 
 const COOKIE = "portal_admin";
 const PAGE = 50;
-/** Avisos que se conservan (los más antiguos se borran). */
+/** Los avisos llevan datos personales (mensajes, formularios): se borran a los 30 días. */
+export const KEEP_DAYS = 30;
+/** Avisos que se conservan como máximo (los más antiguos se borran). */
 const KEEP = 1000;
 
 // ── Claves push y avisos ──
@@ -74,7 +85,7 @@ export async function notifyAdmin(db: D1Database, origin: string, notice: AdminN
   const title = clip(notice.title, 140) ?? "Aviso";
   const body = clip(notice.body, 600);
   await db.batch([
-    db.prepare("INSERT INTO admin_notifications (kind, title, body, created_at) VALUES (?, ?, ?, ?)").bind(notice.kind, title, body ?? null, new Date().toISOString()),
+    db.prepare("INSERT INTO admin_notifications (kind, title, body, client_id, created_at) VALUES (?, ?, ?, ?, ?)").bind(notice.kind, title, body ?? null, notice.clientId ?? null, new Date().toISOString()),
     db.prepare(`DELETE FROM admin_notifications WHERE seq <= (SELECT seq FROM admin_notifications ORDER BY seq DESC LIMIT 1 OFFSET ${KEEP})`),
   ]);
 

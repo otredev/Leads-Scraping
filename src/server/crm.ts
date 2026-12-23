@@ -344,6 +344,7 @@ export async function savePortalBrand(raw: unknown) {
     taxId: text("taxId", 30)?.toUpperCase(),
     legalAddress: text("legalAddress", 300),
     registry: text("registry", 300),
+    country: text("country", 60),
     clientPushOff: r.clientPushOff === true ? true : undefined,
   };
   const store = getStore();

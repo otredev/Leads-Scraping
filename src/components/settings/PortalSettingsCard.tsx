@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { CrmSettings, PortalBrandSettings } from "@/core/crm";
+import { isSpain } from "@/core/portal";
 import { api, useData } from "../data/DataProvider";
 import { Field } from "../clients/Dialog";
 import { Card, Notice, Skeleton } from "../ui";
@@ -26,6 +27,15 @@ export function PortalSettingsCard({ settings }: { settings: CrmSettings }) {
       .then(setConn)
       .catch((e: Error) => setConn({ configured: false, health: { ok: false, message: e.message } }));
   }, []);
+
+  const es = isSpain(draft.country);
+  const missing = [
+    !draft.country && "el país",
+    !draft.legalName && "el titular",
+    !draft.legalAddress && "el domicilio del negocio",
+    !draft.email && "el email de contacto",
+    es && !draft.taxId && "el NIF / CIF",
+  ].filter(Boolean) as string[];
 
   const set = (k: keyof PortalBrandSettings) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
 
@@ -106,23 +116,39 @@ export function PortalSettingsCard({ settings }: { settings: CrmSettings }) {
               Con ellos se generan el aviso legal, la política de privacidad y la de cookies del portal, enlazados en el pie de cada página.
             </p>
           </div>
+          {missing.length > 0 && (
+            <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+              Te falta {missing.length > 1 ? `${missing.slice(0, -1).join(", ")} y ${missing.at(-1)}` : missing[0]}. Tus clientes deben poder saber quién tiene sus
+              datos y cómo contactarte.
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="País desde el que trabajas" hint="Decide la legislación aplicable de los textos" className="sm:col-span-2">
+              <input className="input" value={draft.country ?? ""} onChange={set("country")} maxLength={60} placeholder="Estados Unidos" autoComplete="country-name" />
+            </Field>
             <Field label="Titular" hint="Nombre y apellidos o razón social">
               <input className="input" value={draft.legalName ?? ""} onChange={set("legalName")} maxLength={120} autoComplete="name" />
             </Field>
-            <Field label="NIF / CIF">
+            <Field
+              label={es ? "NIF / CIF" : "Identificación fiscal (opcional)"}
+              hint={es ? undefined : "Para tus facturas y contratos. No se publica en las páginas legales."}
+            >
               <input className="input" value={draft.taxId ?? ""} onChange={set("taxId")} maxLength={30} />
             </Field>
-            <Field label="Domicilio" className="sm:col-span-2">
+            <Field
+              label="Domicilio del negocio"
+              hint="El domicilio legal de tu empresa o, si trabajas por tu cuenta, tu dirección profesional. Es pública en el portal."
+              className="sm:col-span-2"
+            >
               <input className="input" value={draft.legalAddress ?? ""} onChange={set("legalAddress")} maxLength={300} autoComplete="street-address" />
             </Field>
-            <Field label="Datos registrales (opcional)" hint="Registro Mercantil o colegio profesional, si te aplica" className="sm:col-span-2">
+            <Field label="Datos registrales (opcional)" hint="Registro mercantil o licencia profesional, si te aplica" className="sm:col-span-2">
               <input className="input" value={draft.registry ?? ""} onChange={set("registry")} maxLength={300} />
             </Field>
           </div>
           <p className="hint">
-            El email y el teléfono de arriba también aparecen en el aviso legal. Los textos son plantillas orientativas para España, no asesoramiento legal: revísalos con
-            un profesional.
+            El email y el teléfono de arriba también aparecen en el aviso legal. Los textos son plantillas orientativas, no asesoramiento legal: revísalos con un
+            profesional. Si los cambias, tus clientes tendrán que aceptarlos de nuevo.
             {conn?.url && (
               <>
                 {" "}

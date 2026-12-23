@@ -37,7 +37,7 @@ import { ConsentPage } from "./consent";
 import { MESSAGE_MAX_LENGTH, MESSAGES_PAGE, MessagesPage, messageMeta, type PortalMessage } from "./messages";
 import { ReferrerPage } from "./referrers";
 import type { ReferrerSnapshot, WebInbound } from "../../src/core/referrals";
-import { admin, notifyAdmin, parseNotice, type AdminBindings, type AdminNotice } from "./admin";
+import { admin, notifyAdmin, parseNotice, purgeNotices, type AdminBindings, type AdminNotice } from "./admin";
 import { buildIcs, validSnapshot } from "./ics";
 import type { CalendarFeedSnapshot } from "../../src/core/calendar-feed";
 
@@ -225,7 +225,7 @@ app.post("/p/:token/consent", bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
     .bind(snap.client.id, version, name, new Date().toISOString(), clientIp(c), clientUa(c))
     .run();
   // Solo la primera vez (no cuando acepta unas condiciones actualizadas).
-  if (saved.meta.changes && !updated) tellAdmin(c, { kind: "client", title: `${snap.client.name} ha entrado en su portal`, body: "Ha aceptado las condiciones.", tag: `client-${snap.client.id}` });
+  if (saved.meta.changes && !updated) tellAdmin(c, { kind: "client", title: `${snap.client.name} ha entrado en su portal`, body: "Ha aceptado las condiciones.", tag: `client-${snap.client.id}`, clientId: snap.client.id });
   return c.redirect(next, 303);
 });
 
@@ -268,7 +268,7 @@ app.post("/p/:token/mensajes", bodyLimit({ maxSize: 16 * 1024 }), (c) => {
     await c.env.DB.prepare("INSERT INTO messages (id, client_id, author, body, project_id, project_name, created_at) VALUES (?, ?, 'client', ?, ?, ?, ?)")
       .bind(crypto.randomUUID(), snap.client.id, body, project?.id ?? null, project?.name ?? null, new Date().toISOString())
       .run();
-    tellAdmin(c, { kind: "message", title: `Mensaje de ${snap.client.name}${project ? ` · ${project.name}` : ""}`, body, tag: `msg-${snap.client.id}` });
+    tellAdmin(c, { kind: "message", title: `Mensaje de ${snap.client.name}${project ? ` · ${project.name}` : ""}`, body, tag: `msg-${snap.client.id}`, clientId: snap.client.id });
     return back("ok=1");
   });
 });
@@ -393,6 +393,7 @@ app.post("/p/:token/d/:docId/accept", bodyLimit({ maxSize: 8 * 1024 }), (c) => {
         title: `${doc.type === "contract" ? "Contrato firmado" : "Propuesta aceptada"}: ${doc.title}`,
         body: `${name} · ${snap.client.name}`,
         tag: `doc-${doc.id}`,
+        clientId: snap.client.id,
       });
     return back("?ok=1");
   });
@@ -650,7 +651,7 @@ const REQUIRED_TABLES = [
   "calendar_feeds",
 ];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 8;
+const PORTAL_BUILD = 9;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
@@ -806,6 +807,7 @@ api.delete("/portals/:clientId", async (c) => {
     c.env.DB.prepare("DELETE FROM messages WHERE client_id = ?").bind(c.req.param("clientId")),
     c.env.DB.prepare("DELETE FROM message_seen WHERE client_id = ?").bind(c.req.param("clientId")),
     c.env.DB.prepare("DELETE FROM push_subscriptions WHERE client_id = ?").bind(c.req.param("clientId")),
+    c.env.DB.prepare("DELETE FROM admin_notifications WHERE client_id = ?").bind(c.req.param("clientId")),
   ]);
   return c.body(null, 204);
 });
@@ -949,4 +951,10 @@ app.onError((err, c) => {
   return c.req.path.startsWith("/api/") ? c.json({ error: message }, 500) : c.html(<NotFoundPage error />, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** Limpieza diaria (cron de wrangler.jsonc). */
+  async scheduled(_event: ScheduledController, env: Env) {
+    await purgeNotices(env.DB);
+  },
+};
