@@ -153,8 +153,8 @@ describe("referidos en la app", () => {
       const r = (await getStore().listReferrers()).find((x) => x.code === "ANA2026")!;
       webItems = [
         { seq: 1, id: "w1", kind: "contact", name: "Carlos", email: "Carlos@Example.com", company: "Panadería Sol", message: "Quiero una web", ref: "ANA2026", createdAt: "2026-05-01T10:00:00Z" },
-        { seq: 2, id: "w2", kind: "referrer", name: "Luis Gómez", email: "luis@example.com", message: "Tengo muchos contactos", createdAt: "2026-05-01T11:00:00Z" },
-        { seq: 3, id: "w3", kind: "contact", name: "Marta", phone: "+57 301 7654321", message: "Sin referido", createdAt: "2026-05-02T09:00:00Z" },
+        { seq: 2, id: "w2", kind: "referrer", name: "Luis Gómez", email: "luis@example.com", message: "Tengo muchos contactos", privacy: "2026-12-24", terms: "2026-12-20", createdAt: "2026-05-01T11:00:00Z" },
+        { seq: 3, id: "w3", kind: "contact", name: "Marta", phone: "+57 301 7654321", message: "Sin referido", privacy: "2026-12-24", createdAt: "2026-05-02T09:00:00Z" },
       ];
       expect(await syncWeb({ force: true })).toEqual({ leads: 2, applications: 1 });
       expect(calls.some((c) => c.url.includes("/api/web?after=0"))).toBe(true);
@@ -170,9 +170,17 @@ describe("referidos en la app", () => {
       expect(carlos.tags.map((t) => settings.tags.find((x) => x.id === t)?.name).sort()).toEqual(["Referido", "Web"]);
       expect(leads.find((l) => l.name === "Marta")?.referrerId).toBeUndefined();
 
+      // La aceptación de la política de privacidad queda en la ficha y en la nota.
+      const marta = leads.find((l) => l.name === "Marta")!;
+      expect(marta.extra.privacy).toEqual({ version: "2026-12-24", at: "2026-05-02T09:00:00Z" });
+      expect(marta.phoneE164).toBe("+573017654321");
+      expect(marta.notes[0].text).toContain("Aceptó la política de privacidad (versión 2026-12-24)");
+      expect(carlos.extra.privacy).toBeUndefined();
+
       const pending = (await getStore().listReferrers()).find((x) => x.name === "Luis Gómez")!;
       expect(pending).toMatchObject({ status: "pending", source: "web", percent: 10 });
       expect(pending.token).toBeUndefined();
+      expect(pending.application).toMatchObject({ at: "2026-05-01T11:00:00Z", privacy: "2026-12-24", terms: "2026-12-20" });
       expect((await getStore().getReferrer(r.id))?.visits).toBe(7);
 
       // El portal devuelve lo mismo (p. ej. el cursor no avanzó): no se duplica nada.
@@ -181,6 +189,13 @@ describe("referidos en la app", () => {
       expect((await getStore().listReferrers()).filter((x) => x.name === "Luis Gómez")).toHaveLength(1);
       expect((await getStore().listSavedLeads()).filter((l) => l.name === "Panadería Sol")).toHaveLength(1);
 
+      // Si vuelve a escribir sin la casilla (p. ej. una página antigua en caché), no se pierde la prueba.
+      webItems = [{ seq: 4, id: "w4", kind: "contact", name: "Marta", phone: "+57 301 7654321", message: "Otra vez", createdAt: "2026-06-01T09:00:00Z" }];
+      await syncWeb({ force: true });
+      const again = (await getStore().listSavedLeads()).filter((l) => l.name === "Marta");
+      expect(again).toHaveLength(1);
+      expect(again[0].extra.privacy).toEqual({ version: "2026-12-24", at: "2026-05-02T09:00:00Z" });
+
       // Convertir el contacto en cliente lo deja enlazado al referido.
       const c = (await createClient({ fromLeadId: carlos.id })).client;
       expect(c).toMatchObject({ referrerId: r.id, channel: "Referido", contactName: "Carlos" });
@@ -188,6 +203,7 @@ describe("referidos en la app", () => {
       // Aprobar la solicitud crea su página privada.
       const approved = await updateReferrer(pending.id, { status: "active" });
       expect(approved.pageUrl).toBeDefined();
+      expect(approved.application).toMatchObject({ privacy: "2026-12-24", terms: "2026-12-20" });
       webItems = [];
     });
   });

@@ -15,7 +15,7 @@ Necesita el [portal](/ayuda/portal) conectado (`PORTAL_URL` y `PORTAL_SECRET`): 
 1. En [Referidos](/referidos), pulsa **Nuevo referido**: nombre, email o WhatsApp, **comisión** (10% por defecto) y, si quieres, un **código** (si lo dejas vacío se genera a partir del nombre, p. ej. `MARIA7K2`).
 2. Se activa al momento. En su ficha tienes **su enlace**, **su página privada** y el botón **Enviar por WhatsApp**, que le manda los dos con un mensaje de bienvenida.
 
-También pueden **pedirlo desde tu web**: el formulario *Programa de referidos* llega como **solicitud** arriba de la página. **Aprobar** activa su enlace y su página; **Rechazar** la archiva (puedes ver las rechazadas marcando *Rechazados*).
+También pueden **pedirlo desde tu web**: el formulario *Programa de referidos* llega como **solicitud** arriba de la página. **Aprobar** activa su enlace y su página; **Rechazar** la archiva (puedes ver las rechazadas marcando *Rechazados*). En su ficha queda **cuándo aceptó la política de privacidad y los términos del programa, y qué versiones**.
 
 ## Su página privada
 
@@ -45,7 +45,7 @@ Las reglas completas que aceptan los referidos están en la página **Condicione
 
 Tu web (OtreDev) envía al portal:
 
-- el **formulario de contacto**: entra en [Leads](/leads) en la etapa inicial, **en verde** para que destaque, con las etiquetas **Web** (y **Referido** si llegó con un enlace), el mensaje como nota y la ficha *Llegó desde tu web*. Si la misma persona vuelve a escribir (mismo email o teléfono), se le añade otra nota en vez de duplicarla;
+- el **formulario de contacto**: entra en [Leads](/leads) en la etapa inicial, **en verde** para que destaque, con las etiquetas **Web** (y **Referido** si llegó con un enlace), el mensaje como nota y la ficha *Llegó desde tu web*. Si la misma persona vuelve a escribir (mismo email o teléfono), se le añade otra nota en vez de duplicarla. Al pie de la ficha queda **cuándo aceptó la política de privacidad y qué versión**;
 - la **solicitud para ser referido**: aparece en Referidos como pendiente;
 - las **visitas** de cada enlace.
 

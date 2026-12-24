@@ -29,6 +29,12 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleString("es", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Aceptación de la política de privacidad registrada al enviar el formulario de tu web. */
+function privacyConsent(lead: SavedLead) {
+  const p = lead.extra?.privacy as { version?: unknown; at?: unknown } | undefined;
+  return typeof p?.version === "string" && typeof p.at === "string" ? { version: p.version, at: p.at } : undefined;
+}
+
 /** Ficha lateral de un lead guardado: etapa, color, etiquetas, notas, no contactar. */
 export function LeadDrawer({
   initial,
@@ -58,6 +64,7 @@ export function LeadDrawer({
   const closeRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const { tasks } = useData();
+  const consent = privacyConsent(lead);
   const leadTasks = tasks
     .filter((t) => t.leadId === initial.id)
     .sort(compareTasks);
@@ -396,6 +403,11 @@ export function LeadDrawer({
               ? ` · actualizado el ${new Date(lead.updatedAt).toLocaleDateString("es")}`
               : ""}
           </span>
+          {consent && (
+            <span>
+              Aceptó la política de privacidad (versión {consent.version}) el {fmtDate(consent.at)}
+            </span>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               className="btn btn-sm"

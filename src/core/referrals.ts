@@ -57,7 +57,7 @@ export interface Referrer {
   /** "web": lo pidió desde el formulario de tu web. */
   source: "manual" | "web";
   /** Solicitud enviada desde la web. */
-  application?: { message?: string; at: string; inboundId: string };
+  application?: { message?: string; at: string; inboundId: string; /** Versiones aceptadas al enviarla (en `at`). */ privacy?: string; terms?: string };
   notes?: string;
   /** Token de su página privada en el portal. Solo se guarda aquí; el portal guarda su hash. */
   token?: string;
@@ -270,5 +270,9 @@ export interface WebInbound {
   ref?: string;
   page?: string;
   lang?: string;
+  /** Versión (fecha) de la política de privacidad que aceptó al enviar; el momento es createdAt. */
+  privacy?: string;
+  /** Versión de los términos del programa que aceptó (solo solicitudes de referido). */
+  terms?: string;
   createdAt: string;
 }

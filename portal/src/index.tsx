@@ -589,6 +589,10 @@ async function inbound(c: Ctx, kind: WebInbound["kind"]) {
     ...(field(body.message, 4000) ? { message: field(body.message, 4000) } : {}),
     ...(oneLine(body.page, 300) ? { page: oneLine(body.page, 300) } : {}),
     ...(typeof body.lang === "string" && /^[a-z]{2}$/.test(body.lang) ? { lang: body.lang } : {}),
+    // Aceptó la política de privacidad: versión del texto. La fecha y hora es created_at.
+    ...(typeof body.privacy === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.privacy) ? { privacy: body.privacy } : {}),
+    // Y los términos del programa de referidos (solo en la solicitud).
+    ...(kind === "referrer" && typeof body.terms === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.terms) ? { terms: body.terms } : {}),
   };
   const id = crypto.randomUUID();
   await c.env.DB.prepare("INSERT INTO web_inbound (id, owner, kind, ref, data, sender, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -651,7 +655,7 @@ const REQUIRED_TABLES = [
   "calendar_feeds",
 ];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 11;
+const PORTAL_BUILD = 12;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();

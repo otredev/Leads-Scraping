@@ -503,6 +503,10 @@ export async function leadFromWeb(item: WebInbound, referrer?: Referrer) {
   const t = now();
   const phone = item.phone ? normalizePhone(item.phone, defaultCountry()) : undefined;
   const contactKey = item.email?.toLowerCase() || phone?.e164 || item.phone?.replace(/\D/g, "");
+  const externalId = contactKey ? `web:${contactKey}` : `web:${item.id}`;
+  const previous = (await store.listSavedLeads()).find((l) => l.key === leadDedupeKey({ externalId, name: "" }));
+  // Prueba de que aceptó la política de privacidad; si vuelve a escribir sin ella, se conserva la anterior.
+  const privacy = item.privacy ? { version: item.privacy, at: item.createdAt } : previous?.extra?.privacy;
   const base = {
     id: randomUUID(),
     searchId: "web",
@@ -513,7 +517,7 @@ export async function leadFromWeb(item: WebInbound, referrer?: Referrer) {
     emails: item.email ? [item.email.toLowerCase()] : [],
     ...(phone ? { phone: phone.display, ...(phone.e164 ? { phoneE164: phone.e164 } : {}) } : {}),
     reviews: [],
-    extra: { contactName: item.name, ...(item.service ? { service: item.service } : {}), ...(item.lang ? { lang: item.lang } : {}), ...(item.page ? { page: item.page } : {}) },
+    extra: { contactName: item.name, ...(item.service ? { service: item.service } : {}), ...(item.lang ? { lang: item.lang } : {}), ...(item.page ? { page: item.page } : {}), ...(privacy ? { privacy } : {}) },
     collectedAt: item.createdAt,
   };
   const key = leadDedupeKey(contactKey ? base : { ...base, externalId: `web:${item.id}` });
@@ -526,6 +530,7 @@ export async function leadFromWeb(item: WebInbound, referrer?: Referrer) {
     item.message || "(sin mensaje)",
     "",
     [`Nombre: ${item.name}`, item.email && `Email: ${item.email}`, item.phone && `Teléfono: ${item.phone}`, referrer && `Referido por: ${referrer.name} (${referrer.code})`].filter(Boolean).join(" · "),
+    ...(item.privacy ? [`Aceptó la política de privacidad (versión ${item.privacy}).`] : []),
   ];
   const tags = await ensureTags(referrer ? ["Web", "Referido"] : ["Web"]);
   await store.updateLeads([saved.id], {
@@ -572,7 +577,7 @@ async function doSyncWeb(key: string) {
           percent: settings.defaultPercent,
           status: "pending",
           source: "web",
-          application: { at: item.createdAt, inboundId: item.id, ...(item.message ? { message: item.message } : {}) },
+          application: { at: item.createdAt, inboundId: item.id, ...(item.message ? { message: item.message } : {}), ...(item.privacy ? { privacy: item.privacy } : {}), ...(item.terms ? { terms: item.terms } : {}) },
           payouts: [],
           createdAt: t,
           updatedAt: t,

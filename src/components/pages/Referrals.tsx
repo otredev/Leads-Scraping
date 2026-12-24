@@ -492,6 +492,16 @@ function ReferrerDialog({
         )}
         {r.lastError && <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">No se pudo publicar su página: {r.lastError}</p>}
 
+        {r.application && (r.application.privacy || r.application.terms) && (
+          <p className="text-xs text-muted">
+            Aceptó{" "}
+            {[r.application.privacy && `la política de privacidad (versión ${r.application.privacy})`, r.application.terms && `los términos del programa (versión ${r.application.terms})`]
+              .filter(Boolean)
+              .join(" y ")}{" "}
+            el {new Date(r.application.at).toLocaleString("es", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+          </p>
+        )}
+
         {r.status === "pending" ? (
           <section className="flex flex-col gap-3 rounded-lg border border-line p-4">
             <p className="text-sm">
