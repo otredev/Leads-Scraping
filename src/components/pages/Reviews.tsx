@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Check, Copy, EyeOff, FolderKanban, Inbox, MessageSquareReply, Pencil, Pin, PinOff, Plus, Send, Star, Trash2 } from "lucide-react";
+import { BadgeCheck, Check, Copy, ExternalLink, EyeOff, FolderKanban, Inbox, MessageSquareReply, Pencil, Pin, PinOff, Plus, Send, Star, Trash2 } from "lucide-react";
 import { REVIEW_TEXT_MAX, averageRating, reviewRequest, reviewStatusLabel, type PortfolioItem, type Review, type ReviewStatus } from "@/core/reviews";
 import { api, postJson } from "../data/DataProvider";
 import { Dialog, Field } from "../clients/Dialog";
@@ -150,6 +150,11 @@ export function Reviews() {
         <FolderKanban className="size-3.5" aria-hidden />
         {r.project ? <span className="text-fg-2">{r.project.name}</span> : <span>Sin proyecto</span>}
         <span>· {r.showsIn ? `En tu web, en la ficha de ${data?.portfolio.find((p) => p.id === r.showsIn)?.title ?? r.showsIn}` : "No sale en ninguna ficha de tu portafolio"}</span>
+        {r.link && (
+          <a href={r.link} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 text-fg-2 hover:underline">
+            · <ExternalLink className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">Lleva a {r.link.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</span>
+          </a>
+        )}
       </p>
       <div className="flex flex-wrap gap-2">
         {r.status !== "published" && (
@@ -168,7 +173,7 @@ export function Reviews() {
           </button>
         )}
         <button className="btn btn-sm" onClick={() => setLinking(r)} disabled={busyId === r.id}>
-          <FolderKanban className="size-3.5" aria-hidden /> {r.project || r.showsIn ? "Cambiar proyecto" : "Asociar a proyecto"}
+          <FolderKanban className="size-3.5" aria-hidden /> Proyecto y enlace
         </button>
         <button className="btn btn-sm" onClick={() => setReplying(r)} disabled={busyId === r.id}>
           <MessageSquareReply className="size-3.5" aria-hidden /> {r.reply ? "Editar respuesta" : "Responder"}
@@ -399,10 +404,11 @@ function ReplyDialog({ review, onClose, onSaved }: { review: ReviewView; onClose
   );
 }
 
-/** A qué proyecto se refiere y en qué ficha de tu portafolio se muestra. */
+/** A qué proyecto se refiere, en qué ficha de tu portafolio se muestra y a dónde lleva su tarjeta. */
 function LinkDialog({ review, data, onClose, onSaved }: { review: ReviewView; data: Data; onClose(): void; onSaved(): Promise<unknown> }) {
   const [projectId, setProjectId] = useState(review.projectId ?? "");
   const [portfolioId, setPortfolioId] = useState(review.showsIn ?? "");
+  const [link, setLink] = useState(review.link ?? "");
   const { busy, error, save } = useSave(onSaved);
   // Los del cliente que la escribió, primero.
   const mine = data.projects.filter((p) => review.client && p.client === review.client.name);
@@ -413,13 +419,13 @@ function LinkDialog({ review, data, onClose, onSaved }: { review: ReviewView; da
     </option>
   );
   return (
-    <Dialog title={`Proyecto de la reseña de ${review.name}`} onClose={onClose} busy={busy} footer={<Actions form="review-project" busy={busy} onClose={onClose} />}>
+    <Dialog title={`Proyecto y enlace de la reseña de ${review.name}`} onClose={onClose} busy={busy} footer={<Actions form="review-project" busy={busy} onClose={onClose} />}>
       <form
         id="review-project"
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void save(() => postJson(`/api/reviews/${review.id}`, { projectId: projectId || null, portfolioId }, "PATCH"));
+          void save(() => postJson(`/api/reviews/${review.id}`, { projectId: projectId || null, portfolioId, link }, "PATCH"));
         }}
       >
         <FormError>{error}</FormError>
@@ -458,6 +464,18 @@ function LinkDialog({ review, data, onClose, onSaved }: { review: ReviewView; da
             .
           </p>
         )}
+        <Field
+          label="Enlace (URL)"
+          hint={
+            link.trim()
+              ? "Al pulsar la tarjeta en tu web se abre esta dirección en otra pestaña."
+              : portfolioId
+                ? "Vacío: al pulsar la tarjeta se abre la ficha del portafolio que elegiste arriba."
+                : "Vacío y sin ficha: la tarjeta no lleva a ningún sitio."
+          }
+        >
+          <input className="input" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} maxLength={500} placeholder="https://" />
+        </Field>
       </form>
     </Dialog>
   );

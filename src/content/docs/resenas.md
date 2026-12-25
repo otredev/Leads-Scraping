@@ -15,10 +15,18 @@ Pulsa **Pedir reseña** y copia el mensaje en español o en inglés. El enlace (
 ## Reseñas y proyectos
 
 - **Desde el portal del cliente**: llega ya asociada a su cliente y su proyecto. Una por proyecto; si quiere cambiarla, te escribe.
-- **Desde tu web**: pulsa **Asociar a proyecto** y elige cuál.
+- **Desde tu web**: pulsa **Proyecto y enlace** y elige cuál.
 - **En tu portafolio**: si el proyecto tiene ficha en tu web, la reseña se muestra al abrirla. La app la busca por el nombre del cliente o del proyecto; si no la encuentra o se equivoca, elígela tú en el mismo diálogo. Se recuerda para las próximas.
 
 Las fichas son las de [Portafolio](/portafolio).
+
+### A dónde lleva la tarjeta
+
+En **Proyecto y enlace** decides qué se abre al pulsar la reseña en tu web:
+
+- **Una dirección**: escríbela en **Enlace (URL)**, por ejemplo la web del cliente. Se abre en otra pestaña.
+- **La ficha del proyecto**: deja el enlace vacío y elige la ficha.
+- **Nada**: deja las dos cosas vacías.
 
 ## Revisar
 
@@ -38,4 +46,4 @@ Para reseñas **reales** que te dejaron en Google, WhatsApp u otro sitio: cópia
 
 ## Reglas a tener en cuenta en Estados Unidos
 
-La FTC prohíbe publicar reseñas falsas o escritas por ti, tu familia o tu equipo sin decirlo, y comprar reseñas positivas. Tampoco presentes las publicadas como si fueran todas las que recibes si ocultas las negativas: por eso tu web dice que las revisas antes de publicarlas y no muestra una nota media. Si ofreces algo a cambio, tiene que decirlo la propia reseña. Es una orientación general, no asesoramiento legal.
+La FTC prohíbe publicar reseñas falsas o escritas por ti, tu familia o tu equipo sin decirlo, y comprar reseñas positivas. Tampoco presentes las publicadas como si fueran todas las que recibes si ocultas las negativas: por eso tu web dice que las revisas antes de publicarlas, y la media que muestra aclara que es solo de las **publicadas**. Si ocultas las malas, esa media engaña: publícalas y respóndelas. Si ofreces algo a cambio, tiene que decirlo la propia reseña. Es una orientación general, no asesoramiento legal.

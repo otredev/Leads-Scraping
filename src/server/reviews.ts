@@ -48,6 +48,19 @@ function emailOf(v: unknown) {
   if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw bad("Email no válido");
   return e;
 }
+/** "misitio.com/caso" → "https://misitio.com/caso". Solo http(s). */
+function linkOf(v: unknown) {
+  const raw = line(v, 500);
+  if (!raw) return undefined;
+  let url: URL | undefined;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[^/:]+:\d/.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    /* se avisa abajo */
+  }
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname.includes(".") || url.username || url.password) throw bad("El enlace no es válido: escribe una dirección como https://misitio.com");
+  return url.href;
+}
 const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== false)) as T;
 
 // ── Lectura ──
@@ -144,7 +157,7 @@ export async function createReview(raw: unknown) {
 }
 
 /**
- * { status?, pinned?, reply?, name?, company?, email?, projectId?, portfolioId? } y, solo en las que añadiste tú,
+ * { status?, pinned?, reply?, name?, company?, email?, projectId?, portfolioId?, link? } y, solo en las que añadiste tú,
  * { rating?, text?, origin?, date? }: lo que escribió otra persona no se puede cambiar.
  */
 export async function updateReview(id: string, raw: unknown) {
@@ -161,6 +174,7 @@ export async function updateReview(id: string, raw: unknown) {
   }
   if ("pinned" in r) next.pinned = r.pinned === true && next.status === "published";
   if ("reply" in r) next.reply = paragraph(r.reply, 1000);
+  if ("link" in r) next.link = linkOf(r.link);
   if ("company" in r) next.company = line(r.company, 120);
   if ("email" in r) next.email = emailOf(r.email);
   if ("name" in r) {

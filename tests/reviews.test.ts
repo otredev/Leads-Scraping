@@ -149,4 +149,18 @@ describe("reseñas", () => {
       expect((await getStore().getReview(id))?.name).toBe("Eva");
     });
   });
+
+  it("el enlace se limpia, se publica y solo admite direcciones web", () =>
+    run(async () => {
+      const r = await createReview({ name: "Con enlace", rating: 5, text: "Bien", status: "published" });
+      const shown = () => live?.find((x) => x.id === r.id);
+      expect(shown()).not.toHaveProperty("link");
+      expect((await updateReview(r.id, { link: " misitio.com/caso " })).link).toBe("https://misitio.com/caso");
+      expect(shown()?.link).toBe("https://misitio.com/caso");
+      for (const link of ["javascript:alert(1)", "data:text/html,x", "ftp://misitio.com", "https://u:p@misitio.com", "hola"]) await expect(updateReview(r.id, { link })).rejects.toThrow("enlace no es válido");
+      expect((await updateReview(r.id, { reply: "Gracias" })).link).toBe("https://misitio.com/caso");
+      await updateReview(r.id, { link: "" });
+      expect(shown()).not.toHaveProperty("link");
+      await deleteReview(r.id);
+    }));
 });
