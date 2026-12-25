@@ -20,13 +20,13 @@ Pulsa **Pedir reseña** y copia el mensaje en español o en inglés. El enlace (
 
 Las fichas son las de [Portafolio](/portafolio).
 
-### A dónde lleva la tarjeta
+### El enlace de la tarjeta
 
-En **Proyecto y enlace** decides qué se abre al pulsar la reseña en tu web:
+En tu web, al pulsar una tarjeta se abre la reseña completa. Además puede llevar un enlace abajo, que eliges en **Proyecto y enlace**:
 
 - **Una dirección**: escríbela en **Enlace (URL)**, por ejemplo la web del cliente. Se abre en otra pestaña.
 - **La ficha del proyecto**: deja el enlace vacío y elige la ficha.
-- **Nada**: deja las dos cosas vacías.
+- **Ninguno**: deja las dos cosas vacías.
 
 ## Revisar
 

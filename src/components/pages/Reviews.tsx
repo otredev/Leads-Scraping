@@ -468,10 +468,10 @@ function LinkDialog({ review, data, onClose, onSaved }: { review: ReviewView; da
           label="Enlace (URL)"
           hint={
             link.trim()
-              ? "Al pulsar la tarjeta en tu web se abre esta dirección en otra pestaña."
+              ? "La tarjeta muestra este enlace en tu web y se abre en otra pestaña."
               : portfolioId
-                ? "Vacío: al pulsar la tarjeta se abre la ficha del portafolio que elegiste arriba."
-                : "Vacío y sin ficha: la tarjeta no lleva a ningún sitio."
+                ? "Vacío: la tarjeta enlaza a la ficha del portafolio que elegiste arriba."
+                : "Vacío y sin ficha: la tarjeta no muestra ningún enlace."
           }
         >
           <input className="input" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} maxLength={500} placeholder="https://" />

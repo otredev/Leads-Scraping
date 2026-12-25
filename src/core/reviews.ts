@@ -35,7 +35,7 @@ export interface Review {
   projectId?: string;
   /** Ficha de tu portafolio donde se muestra. Sin valor: la del proyecto; "" = en ninguna. */
   portfolioId?: string;
-  /** A dónde lleva la tarjeta en tu web. Sin valor: a la ficha del proyecto. */
+  /** Enlace de la tarjeta en tu web. Sin valor: a la ficha del proyecto. */
   link?: string;
   /** De dónde es una reseña manual: "Google", "WhatsApp"… */
   origin?: string;
@@ -82,7 +82,7 @@ export interface PublicReview {
   date: string;
   /** Ficha de tu portafolio a la que pertenece. */
   project?: string;
-  /** URL que pusiste tú; si no hay, la tarjeta lleva a `project`. */
+  /** URL que pusiste tú; si no hay, la tarjeta enlaza a `project`. */
   link?: string;
   /** Es de un cliente tuyo: la dejó en su portal, su email coincide o la asociaste tú. */
   verified?: boolean;
