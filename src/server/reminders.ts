@@ -60,10 +60,15 @@ async function syncMessages() {
   await syncInbox({ force: true }).catch((err: Error) => console.error(`[portal] mensajes: ${err.message}`));
 }
 
-/** Contactos y solicitudes de referidos que llegan desde tu web. */
+/** Contactos, solicitudes de referidos y reseñas que llegan desde tu web. */
 async function syncWebForms() {
   const { syncWeb } = await import("./referrals");
   await syncWeb({ force: true }).catch((err: Error) => console.error(`[portal] web: ${err.message}`));
+  const { syncReviews } = await import("./reviews");
+  await syncReviews({ force: true }).catch((err: Error) => console.error(`[portal] reseñas: ${err.message}`));
+  // El portafolio de tu web, solo si quedó algún cambio sin publicar.
+  const { publishPortfolio } = await import("./portfolio");
+  await publishPortfolio().catch((err: Error) => console.error(`[portal] portafolio: ${err.message}`));
 }
 
 async function syncFromPortal() {

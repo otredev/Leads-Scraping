@@ -6,10 +6,12 @@ import { dedupeLeads, leadDedupeKey, normalizeSaved, pickLeadData, type Lead, ty
 import { applyLeadUpdate, mergeSettings, withDefaults, type CrmSettings, type LeadUpdate, type Task } from "@/core/crm";
 import { compareTasks } from "@/core/calendar";
 import { normalizeProject, type Client, type Project } from "@/core/clients";
-import type { Backup, ImportSummary } from "@/core/storage";
+import type { Backup, ImportSummary, StoredFile } from "@/core/storage";
 import type { Search } from "@/core/search";
 import type { Expense } from "@/core/finance";
 import type { Referrer } from "@/core/referrals";
+import type { PortfolioProject } from "@/core/portfolio";
+import type { Review } from "@/core/reviews";
 import type { DocTemplate, Document } from "@/core/documents";
 import type { Message } from "@/core/messages";
 
@@ -66,6 +68,19 @@ class JsonFileStore implements LeadStore {
 
   private get referrersFile() {
     return path.join(this.dir, "referrers.json");
+  }
+
+  private get reviewsFile() {
+    return path.join(this.dir, "reviews.json");
+  }
+
+  private get portfolioFile() {
+    return path.join(this.dir, "portfolio.json");
+  }
+
+  /** Aparte del portafolio: pesan y casi nunca cambian. */
+  private get filesFile() {
+    return path.join(this.dir, "files.json");
   }
 
   private get metaFile() {
@@ -438,6 +453,87 @@ class JsonFileStore implements LeadStore {
     });
   }
 
+  // ── Reseñas ──
+
+  listReviews() {
+    return this.read<Review[]>(this.reviewsFile, []);
+  }
+
+  async getReview(id: string) {
+    return (await this.listReviews()).find((r) => r.id === id);
+  }
+
+  putReview(review: Review) {
+    return this.lock(async () => {
+      const all = await this.read<Review[]>(this.reviewsFile, []);
+      const i = all.findIndex((r) => r.id === review.id);
+      if (i === -1) all.push(review);
+      else all[i] = review;
+      await this.write(this.reviewsFile, all);
+    });
+  }
+
+  deleteReview(id: string) {
+    return this.lock(async () => {
+      const all = await this.read<Review[]>(this.reviewsFile, []);
+      await this.write(this.reviewsFile, all.filter((r) => r.id !== id));
+    });
+  }
+
+  // ── Portafolio de tu web ──
+
+  listPortfolio() {
+    return this.read<PortfolioProject[]>(this.portfolioFile, []);
+  }
+
+  async getPortfolioItem(id: string) {
+    return (await this.listPortfolio()).find((x) => x.id === id);
+  }
+
+  putPortfolioItem(item: PortfolioProject) {
+    return this.lock(async () => {
+      const all = await this.read<PortfolioProject[]>(this.portfolioFile, []);
+      const i = all.findIndex((x) => x.id === item.id);
+      if (i === -1) all.push(item);
+      else all[i] = item;
+      await this.write(this.portfolioFile, all);
+    });
+  }
+
+  deletePortfolioItem(id: string) {
+    return this.lock(async () => {
+      const all = await this.read<PortfolioProject[]>(this.portfolioFile, []);
+      await this.write(this.portfolioFile, all.filter((x) => x.id !== id));
+    });
+  }
+
+  // ── Archivos ──
+
+  listFiles() {
+    return this.read<StoredFile[]>(this.filesFile, []);
+  }
+
+  async getFile(id: string) {
+    return (await this.listFiles()).find((x) => x.id === id);
+  }
+
+  putFile(item: StoredFile) {
+    return this.lock(async () => {
+      const all = await this.read<StoredFile[]>(this.filesFile, []);
+      const i = all.findIndex((x) => x.id === item.id);
+      if (i === -1) all.push(item);
+      else all[i] = item;
+      await this.write(this.filesFile, all);
+    });
+  }
+
+  deleteFile(id: string) {
+    return this.lock(async () => {
+      const all = await this.read<StoredFile[]>(this.filesFile, []);
+      await this.write(this.filesFile, all.filter((x) => x.id !== id));
+    });
+  }
+
   // ── Gastos ──
 
   async listExpenses() {
@@ -591,6 +687,9 @@ class JsonFileStore implements LeadStore {
       docTemplates: await this.listDocTemplates(),
       messages: await this.listMessages(),
       referrers: await this.listReferrers(),
+      reviews: await this.listReviews(),
+      portfolio: await this.listPortfolio(),
+      files: await this.listFiles(),
     };
   }
 
@@ -625,6 +724,9 @@ class JsonFileStore implements LeadStore {
     for (const p of backup.projects ?? []) if (!(await this.getProject(p.id))) await this.putProject(p);
     for (const e of backup.expenses ?? []) if (!(await this.getExpense(e.id))) await this.putExpense(e);
     for (const r of backup.referrers ?? []) if (!(await this.getReferrer(r.id))) await this.putReferrer(r);
+    for (const p of backup.portfolio ?? []) if (!(await this.getPortfolioItem(p.id))) await this.putPortfolioItem(p);
+    for (const f of backup.files ?? []) if (!(await this.getFile(f.id))) await this.putFile(f);
+    for (const r of backup.reviews ?? []) if (!(await this.getReview(r.id))) await this.putReview(r);
     for (const d of backup.documents ?? []) if (!(await this.getDocument(d.id))) await this.putDocument(d);
     const templates = new Set((await this.listDocTemplates()).map((t) => t.id));
     for (const t of backup.docTemplates ?? []) if (!templates.has(t.id)) await this.putDocTemplate(t);

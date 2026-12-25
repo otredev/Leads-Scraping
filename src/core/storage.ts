@@ -6,7 +6,9 @@ import type { Client, Project } from "./clients";
 import type { Expense } from "./finance";
 import type { DocTemplate, Document } from "./documents";
 import type { Message } from "./messages";
+import type { PortfolioProject } from "./portfolio";
 import type { Referrer } from "./referrals";
+import type { Review } from "./reviews";
 
 /** Copia de seguridad completa, independiente del almacenamiento. */
 export interface Backup {
@@ -34,8 +36,20 @@ export interface Backup {
   messages?: Message[];
   /** Referidos (personas que te recomiendan) y sus comisiones pagadas. */
   referrers?: Referrer[];
+  /** Reseñas de tu web. */
+  reviews?: Review[];
+  /** Portafolio de tu web y sus imágenes. */
+  portfolio?: PortfolioProject[];
+  files?: StoredFile[];
   /** Numeración e historial de documentos (ver src/server/backup.ts). */
   meta?: Record<string, unknown>;
+}
+
+/** Archivo pequeño (imágenes del portafolio): contenido en base64, id = su huella. */
+export interface StoredFile {
+  id: string;
+  type: string;
+  data: string;
 }
 
 export interface ImportSummary {
@@ -137,6 +151,26 @@ export interface LeadStore {
   /** Crea o reemplaza (por id). */
   putReferrer(referrer: Referrer): Promise<void>;
   deleteReferrer(id: string): Promise<void>;
+
+  // ── Reseñas ──
+  listReviews(): Promise<Review[]>;
+  getReview(id: string): Promise<Review | undefined>;
+  /** Crea o reemplaza (por id). */
+  putReview(review: Review): Promise<void>;
+  deleteReview(id: string): Promise<void>;
+
+  // ── Portafolio de tu web ──
+  listPortfolio(): Promise<PortfolioProject[]>;
+  getPortfolioItem(id: string): Promise<PortfolioProject | undefined>;
+  /** Crea o reemplaza (por id). */
+  putPortfolioItem(item: PortfolioProject): Promise<void>;
+  deletePortfolioItem(id: string): Promise<void>;
+
+  // ── Archivos ──
+  listFiles(): Promise<StoredFile[]>;
+  getFile(id: string): Promise<StoredFile | undefined>;
+  putFile(file: StoredFile): Promise<void>;
+  deleteFile(id: string): Promise<void>;
 
   // ── Ajustes del CRM ──
   getSettings(): Promise<CrmSettings>;

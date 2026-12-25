@@ -3,6 +3,7 @@
  *
  * - /p/<token>            proyectos del cliente
  * - /p/<token>/<proyecto> avance, cronograma, tareas y pagos de un proyecto
+ *                         (y dejar una reseña de él)
  * - /p/<token>/d/<doc>    propuesta, contrato o factura (y aceptarla)
  * - /p/<token>/mensajes   mensajes entre el cliente y tú
  * - /p/<token>/legal/<p>  páginas legales dentro del portal
@@ -37,6 +38,8 @@ import { ConsentPage } from "./consent";
 import { MESSAGE_MAX_LENGTH, MESSAGES_PAGE, MessagesPage, messageMeta, type PortalMessage } from "./messages";
 import { ReferrerPage } from "./referrers";
 import type { ReferrerSnapshot, WebInbound } from "../../src/core/referrals";
+import type { PublicProject } from "../../src/core/portfolio";
+import type { PublicReview } from "../../src/core/reviews";
 import { admin, notifyAdmin, parseNotice, purgeNotices, type AdminBindings, type AdminNotice } from "./admin";
 import { buildIcs, validSnapshot } from "./ics";
 import type { CalendarFeedSnapshot } from "../../src/core/calendar-feed";
@@ -51,6 +54,12 @@ type Env = AdminBindings & {
 };
 
 const app = new Hono<{ Bindings: Env }>();
+
+// Las imágenes del portafolio las carga tu web (otro dominio). Va antes de secureHeaders para tener la última palabra.
+app.use("/img/*", async (c, next) => {
+  await next();
+  c.header("Cross-Origin-Resource-Policy", "cross-origin");
+});
 
 // El token va en la URL: no debe filtrarse por Referer ni indexarse.
 app.use(
@@ -401,12 +410,62 @@ app.post("/p/:token/d/:docId/accept", bodyLimit({ maxSize: 8 * 1024 }), (c) => {
 
 // Va la última: /p/<token>/<proyecto> no debe tapar /mensajes ni /consent.
 app.get("/p/:token/:projectId", (c) =>
-  gate(c, (snap, token) => {
+  gate(c, async (snap, token) => {
     const project = snap.projects.find((p) => p.id === c.req.param("projectId"));
     if (!project) return c.html(<NotFoundPage />, 404);
-    return c.html(<ProjectPage snap={snap} project={project} token={token} />);
+    return c.html(<ProjectPage snap={snap} project={project} token={token} review={await reviewState(c.env.DB, snap, project.id)} reviewError={c.req.query("resena")} />);
   }),
 );
+
+/** ¿Puede reseñar este proyecto? Solo si el portal es de la cuenta que publica en tu web, y una vez por proyecto. */
+async function reviewState(db: D1Database, snap: PortalSnapshot, projectId: string) {
+  const [owner, sent] = await db.batch([
+    db.prepare("SELECT value FROM site WHERE key = 'reviews:owner'"),
+    db.prepare("SELECT 1 AS yes FROM client_reviews WHERE client_id = ? AND project_id = ?").bind(snap.client.id, projectId),
+  ]);
+  const main = (owner.results[0] as { value: string } | undefined)?.value;
+  if (!main || !snap.owner || JSON.parse(main) !== snap.owner) return undefined;
+  return sent.results.length ? ("sent" as const) : ("open" as const);
+}
+
+/** El cliente deja una reseña de su proyecto: queda por revisar en tu app, ya asociada. */
+app.post("/p/:token/:projectId/resena", bodyLimit({ maxSize: 16 * 1024 }), (c) => {
+  if (!sameOrigin(c)) return c.text("Origen no permitido", 403);
+  return gate(c, async (snap, token) => {
+    const project = snap.projects.find((p) => p.id === c.req.param("projectId"));
+    if (!project) return c.html(<NotFoundPage />, 404);
+    const back = (q = "") => c.redirect(`/p/${token}/${project.id}${q}#resena`, 303);
+    const state = await reviewState(c.env.DB, snap, project.id);
+    if (!state) return c.html(<NotFoundPage />, 404);
+    if (state === "sent") return back();
+    const form = await c.req.parseBody();
+    const rating = Number(form.rating);
+    const text = field(form.text, 1500);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return back("?resena=estrellas");
+    if (!text || text.length < 10) return back("?resena=texto");
+    if (form.agree !== "1") return back("?resena=permiso");
+    const at = new Date().toISOString();
+    // Si llega dos veces a la vez (doble clic), solo cuenta la primera.
+    const first = await c.env.DB.prepare("INSERT OR IGNORE INTO client_reviews (client_id, project_id, created_at) VALUES (?, ?, ?)").bind(snap.client.id, project.id, at).run();
+    if (!first.meta.changes) return back();
+    const { version } = await consentState(c, snap);
+    const name = cleanName(snap.client.contactName ?? snap.client.name) || snap.client.name;
+    const data = {
+      name,
+      ...(name !== snap.client.name ? { company: snap.client.name } : {}),
+      rating,
+      text,
+      lang: "es",
+      privacy: version,
+      clientId: snap.client.id,
+      projectId: project.id,
+    };
+    const id = crypto.randomUUID();
+    await c.env.DB.prepare("INSERT INTO reviews_inbound (id, data, sender, created_at) VALUES (?, ?, ?, ?)").bind(id, JSON.stringify(data), `client:${snap.client.id}`, at).run();
+    tellAdmin(c, { kind: "client", title: `Nueva reseña: ${rating}/5 de ${snap.client.name} · ${project.name}`, body: text, tag: `review-${id}`, clientId: snap.client.id });
+    return back();
+  });
+});
 
 // ── Referidos: página privada y enlace corto ──
 
@@ -506,7 +565,7 @@ app.use("/w/*", async (c, next) => {
     if (!ok) return c.body(null, 403);
     return c.body(null, 204, {
       "Access-Control-Allow-Origin": origin!,
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
       "Access-Control-Max-Age": "86400",
       Vary: "Origin",
@@ -613,6 +672,66 @@ async function inbound(c: Ctx, kind: WebInbound["kind"]) {
 app.post("/w/lead", (c) => inbound(c, "contact"));
 app.post("/w/apply", (c) => inbound(c, "referrer"));
 
+/** Portafolio publicado desde tu app. null: aún no se ha publicado, tu web muestra los suyos. */
+app.get("/w/portfolio", async (c) => {
+  const row = await c.env.DB.prepare("SELECT value FROM site WHERE key = 'portfolio'").first<{ value: string }>();
+  return c.json({ projects: row ? (JSON.parse(row.value) as PublicProject[]) : null });
+});
+
+/** Imagen de un proyecto. El nombre es la huella del contenido: se puede guardar para siempre. */
+app.get("/img/:file", async (c) => {
+  const id = c.req.param("file").match(/^([a-f0-9]{40})\.(?:jpg|png|webp)$/)?.[1];
+  const row = id ? await c.env.DB.prepare("SELECT type, data FROM portfolio_images WHERE id = ?").bind(id).first<{ type: string; data: string }>() : null;
+  if (!row) return c.text("No encontrado", 404);
+  return c.body(Uint8Array.from(atob(row.data), (ch) => ch.charCodeAt(0)), 200, { "Content-Type": row.type, "Cache-Control": "public, max-age=31536000, immutable" });
+});
+
+/** Reseñas publicadas (las que aprobaste en tu app). */
+app.get("/w/reviews", async (c) => {
+  const row = await c.env.DB.prepare("SELECT value FROM site WHERE key = 'reviews'").first<{ value: string }>();
+  return c.json({ reviews: row ? (JSON.parse(row.value) as PublicReview[]) : [] });
+});
+
+/** Alguien deja una reseña: no se publica, queda a la espera de que tu app la recoja y tú la apruebes. */
+app.post("/w/review", async (c) => {
+  const body = await readBody(c);
+  if (!body) return c.json({ error: "Datos no válidos" }, 400);
+  if (field(body.website, 200)) return c.json({ ok: true }); // campo trampa
+  const name = oneLine(body.name, 120);
+  const email = oneLine(body.email, 200)?.toLowerCase();
+  const text = field(body.text, 1500);
+  const rating = body.rating;
+  if (!name || name.length < 2) return c.json({ error: "Escribe tu nombre" }, 400);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return c.json({ error: "Email no válido" }, 400);
+  if (typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5) return c.json({ error: "Elige de 1 a 5 estrellas" }, 400);
+  if (!text || text.length < 10) return c.json({ error: "Cuéntanos un poco más" }, 400);
+  // Sin aceptar la política (que incluye el permiso para publicarla) no se guarda.
+  if (typeof body.privacy !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.privacy)) return c.json({ error: "Falta aceptar la política de privacidad" }, 400);
+
+  const sender = await sha256(`review|${clientIp(c) ?? "?"}`);
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  const [mine, all] = await c.env.DB.batch([
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM reviews_inbound WHERE sender = ? AND created_at > ?").bind(sender, since),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM reviews_inbound WHERE created_at > ?").bind(since),
+  ]);
+  if (((mine.results[0] as { n: number }).n ?? 0) >= 5 || ((all.results[0] as { n: number }).n ?? 0) >= 100) return c.json({ error: "Demasiados envíos: inténtalo más tarde" }, 429);
+
+  const company = oneLine(body.company, 120);
+  const data = {
+    name,
+    email,
+    rating,
+    text,
+    ...(company ? { company } : {}),
+    ...(typeof body.lang === "string" && /^[a-z]{2}$/.test(body.lang) ? { lang: body.lang } : {}),
+    privacy: body.privacy,
+  };
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare("INSERT INTO reviews_inbound (id, data, sender, created_at) VALUES (?, ?, ?, ?)").bind(id, JSON.stringify(data), sender, new Date().toISOString()).run();
+  tellAdmin(c, { kind: "form", title: `Nueva reseña: ${rating}/5 de ${[name, company].filter(Boolean).join(" · ")}`, body: text, tag: `review-${id}` });
+  return c.json({ ok: true });
+});
+
 // ── API privada (tu app publica aquí) ──
 
 const api = new Hono<{ Bindings: Env }>();
@@ -653,9 +772,12 @@ const REQUIRED_TABLES = [
   "admin_meta",
   "admin_attempts",
   "calendar_feeds",
+  "reviews_inbound",
+  "client_reviews",
+  "portfolio_images",
 ];
 /** Versión del código del portal (tu app avisa si el publicado es más antiguo). */
-const PORTAL_BUILD = 12;
+const PORTAL_BUILD = 15;
 
 api.get("/health", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
@@ -810,6 +932,7 @@ api.delete("/portals/:clientId", async (c) => {
     c.env.DB.prepare("DELETE FROM consents WHERE client_id = ?").bind(c.req.param("clientId")),
     c.env.DB.prepare("DELETE FROM messages WHERE client_id = ?").bind(c.req.param("clientId")),
     c.env.DB.prepare("DELETE FROM message_seen WHERE client_id = ?").bind(c.req.param("clientId")),
+    c.env.DB.prepare("DELETE FROM client_reviews WHERE client_id = ?").bind(c.req.param("clientId")),
     c.env.DB.prepare("DELETE FROM push_subscriptions WHERE client_id = ?").bind(c.req.param("clientId")),
     c.env.DB.prepare("DELETE FROM admin_notifications WHERE client_id = ?").bind(c.req.param("clientId")),
   ]);
@@ -937,6 +1060,72 @@ api.post("/web/ack", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
     c.env.DB.prepare("DELETE FROM web_inbound WHERE data = '{}' AND created_at < ?").bind(new Date(Date.now() - 2 * 86400_000).toISOString()),
   ]);
   return c.json({ ok: true, scrubbed: scrubbed.meta.changes });
+});
+
+// ── Reseñas de tu web ──
+
+/** Las que esperan a que tu app las recoja, desde `after`. `owner` es la cuenta que publica en tu web: solo sus clientes pueden reseñar desde el portal. */
+api.get("/reviews", async (c) => {
+  const after = Number(c.req.query("after") ?? 0) || 0;
+  const owner = c.req.query("owner");
+  if (owner && /^[A-Za-z0-9-]{8,64}$/.test(owner))
+    await c.env.DB.prepare("INSERT INTO site (key, value, updated_at) VALUES ('reviews:owner', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = ?2 WHERE value != ?1")
+      .bind(JSON.stringify(owner), new Date().toISOString())
+      .run();
+  const { results } = await c.env.DB.prepare("SELECT seq, id, data, created_at FROM reviews_inbound WHERE seq > ? AND data != '{}' ORDER BY seq LIMIT 200")
+    .bind(after)
+    .all<{ seq: number; id: string; data: string; created_at: string }>();
+  return c.json({ items: results.map((r) => ({ ...JSON.parse(r.data), seq: r.seq, id: r.id, createdAt: r.created_at })) });
+});
+
+/** Tu app ya las recogió hasta `upto`: se borran sus datos (la fila vacía dura 2 días, por el límite de envíos). */
+api.post("/reviews/ack", bodyLimit({ maxSize: 1024 }), async (c) => {
+  const body = await c.req.json<{ upto?: unknown }>().catch(() => undefined);
+  if (!Number.isInteger(body?.upto) || (body!.upto as number) < 1) return c.json({ error: "Datos no válidos" }, 400);
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE reviews_inbound SET data = '{}' WHERE seq <= ?").bind(body!.upto as number),
+    c.env.DB.prepare("DELETE FROM reviews_inbound WHERE data = '{}' AND created_at < ?").bind(new Date(Date.now() - 2 * 86400_000).toISOString()),
+  ]);
+  return c.json({ ok: true });
+});
+
+/** Reemplaza las que se ven en tu web: { reviews: PublicReview[] }. */
+api.put("/reviews", bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+  const body = await c.req.json<{ reviews?: unknown }>().catch(() => undefined);
+  if (!Array.isArray(body?.reviews)) return c.json({ error: "Reseñas no válidas" }, 400);
+  await c.env.DB.prepare("INSERT INTO site (key, value, updated_at) VALUES ('reviews', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = ?2")
+    .bind(JSON.stringify(body.reviews), new Date().toISOString())
+    .run();
+  return c.json({ ok: true, count: body.reviews.length });
+});
+
+// ── Portafolio de tu web ──
+
+/** Imágenes que ya tiene el portal. */
+api.get("/portfolio/images", async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT id FROM portfolio_images").all<{ id: string }>();
+  return c.json({ ids: results.map((r) => r.id) });
+});
+
+/** Sube una imagen: { type, data (base64) }. */
+api.put("/portfolio/images/:id", bodyLimit({ maxSize: 1_900_000 }), async (c) => {
+  const id = c.req.param("id");
+  const body = await c.req.json<{ type?: unknown; data?: unknown }>().catch(() => undefined);
+  if (!/^[a-f0-9]{40}$/.test(id) || typeof body?.type !== "string" || !["image/jpeg", "image/png", "image/webp"].includes(body.type)) return c.json({ error: "Imagen no válida" }, 400);
+  if (typeof body.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.data)) return c.json({ error: "Imagen no válida" }, 400);
+  await c.env.DB.prepare("INSERT OR IGNORE INTO portfolio_images (id, type, data, created_at) VALUES (?, ?, ?, ?)").bind(id, body.type, body.data, new Date().toISOString()).run();
+  return c.json({ ok: true });
+});
+
+/** Reemplaza el portafolio: { projects: PublicProject[], images: ids en uso }. Las demás imágenes se borran. */
+api.put("/portfolio", bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+  const body = await c.req.json<{ projects?: unknown; images?: unknown }>().catch(() => undefined);
+  if (!Array.isArray(body?.projects) || !Array.isArray(body.images)) return c.json({ error: "Portafolio no válido" }, 400);
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO site (key, value, updated_at) VALUES ('portfolio', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = ?2").bind(JSON.stringify(body.projects), new Date().toISOString()),
+    c.env.DB.prepare("DELETE FROM portfolio_images WHERE id NOT IN (SELECT value FROM json_each(?))").bind(JSON.stringify(body.images)),
+  ]);
+  return c.json({ ok: true, count: body.projects.length });
 });
 
 app.route("/api", api);

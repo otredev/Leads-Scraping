@@ -162,6 +162,17 @@ summary:hover { color: var(--fg); }
 .accept .check input { flex-shrink: 0; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); cursor: pointer; }
 .accept .btn { align-self: flex-start; font-weight: 600; }
 
+/* ── Reseña del proyecto ── */
+.stars { border: 0; padding: 0; margin: 0; }
+.stars legend { font-size: 13px; font-weight: 500; color: var(--fg-2); margin-bottom: 4px; }
+.stars > div { display: inline-flex; flex-direction: row-reverse; position: relative; margin-left: -4px; }
+.stars input { position: absolute; opacity: 0; width: 1px; height: 1px; bottom: 0; left: 50%; }
+.accept .stars label { display: block; padding: 4px; cursor: pointer; }
+.stars svg { display: block; width: 28px; height: 28px; fill: transparent; stroke: var(--line-strong); stroke-width: 1.4; stroke-linejoin: round; }
+.stars input:checked ~ label svg { fill: var(--fg); stroke: var(--fg); }
+.stars label:hover svg, .stars label:hover ~ label svg { stroke: var(--fg); }
+.stars input:focus-visible + label { outline: 2px solid var(--primary); outline-offset: -1px; border-radius: 6px; }
+
 /* ── Aceptación de las condiciones ── */
 .consent { max-width: 560px; width: 100%; margin: 4vh auto 0; padding: 28px; gap: 16px; }
 .consent h1 { font-size: 24px; }

@@ -2,6 +2,7 @@ import type { Child } from "hono/jsx";
 import type { PortalItem, PortalProject, PortalSnapshot } from "../../src/core/portal";
 import { DocumentsList } from "./documents";
 import { MessagesCard, PushCard, type PortalMessage } from "./messages";
+import { ReviewCard, type ReviewState } from "./reviews";
 import { CSS_VERSION } from "./styles";
 import { CLIENT_JS_VERSION } from "./client";
 
@@ -326,7 +327,20 @@ function ItemList({ items, tz, empty }: { items: PortalItem[]; tz: string; empty
   );
 }
 
-export function ProjectPage({ snap, project: p, token }: { snap: PortalSnapshot; project: PortalProject; token: string }) {
+export function ProjectPage({
+  snap,
+  project: p,
+  token,
+  review,
+  reviewError,
+}: {
+  snap: PortalSnapshot;
+  project: PortalProject;
+  token: string;
+  /** Sin valor: esta cuenta no publica reseñas. */
+  review?: ReviewState;
+  reviewError?: string;
+}) {
   const tz = snap.timeZone;
   const next = nextMilestone(p);
   const milestones = [...p.milestones].sort((a, b) => (a.dueAt ?? "9999").localeCompare(b.dueAt ?? "9999"));
@@ -428,6 +442,7 @@ export function ProjectPage({ snap, project: p, token }: { snap: PortalSnapshot;
           </section>
         )}
 
+        {review && <ReviewCard snap={snap} project={p} token={token} state={review} error={reviewError} />}
         <Contact snap={snap} />
       </main>
       <Footer snap={snap} token={token} />

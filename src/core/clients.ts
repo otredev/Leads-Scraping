@@ -121,6 +121,8 @@ export interface Project {
   time: TimeEntry[];
   /** Contar las horas como coste en Finanzas (por defecto sí; no en proyectos a precio cerrado si así lo prefieres). */
   countHours?: boolean;
+  /** El mismo proyecto en el portafolio de tu web (id de su ficha): ahí se muestran sus reseñas. */
+  portfolioId?: string;
   createdAt: string;
   updatedAt: string;
 }

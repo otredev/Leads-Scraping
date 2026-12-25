@@ -276,6 +276,14 @@ Personas que te recomiendan clientes a cambio de un **% (10 por defecto) del pri
 - Tu web envía al portal el **formulario de contacto** (entra como lead con la etiqueta *Web*, y *Referido* si vino con enlace), las **solicitudes** y las **visitas** de cada enlace. La app lo recoge cada minuto y te avisa por push.
 - El portal solo acepta envíos de las webs de `WEB_ORIGINS` (`portal/wrangler.jsonc`), con límite por IP y campo trampa contra robots.
 
+### Reseñas
+
+Cualquiera puede dejar una reseña desde tu web, y tus clientes desde la página de su proyecto en el portal (llega ya asociada a él; las de la web las asocias tú). Si el proyecto está en tu portafolio, se ve también en su ficha. Llega al portal, la app la recoge y queda **por revisar** en **Reseñas**. Solo se publican las que apruebas (también puedes destacar, responder, ocultar, borrar y añadir a mano las que te dejaron en Google o WhatsApp). **Pedir reseña** copia un mensaje con el enlace `tuweb.com/?review`, que abre el formulario directamente. Si el email coincide con el de un cliente, tu web la marca como *cliente verificado*; el email nunca se publica.
+
+### Portafolio
+
+En **Portafolio** administras los proyectos que se ven en tu web: añadir, editar (textos en español e inglés), subir la imagen, ordenar, destacar, ocultar y borrar. La primera vez se traen los que ya tiene tu web (`tuweb.com/projects.json`); desde entonces manda la app. Los cambios se ven en tu web al momento, sin volver a publicarla. Para que también queden escritos en sus páginas (Google y respaldo si el portal no responde), en la carpeta de tu web ejecuta de vez en cuando `node tools/prerender.js --sync` y sube los cambios.
+
 ### Notificaciones push
 
 Actívalas en **Ajustes → Notificaciones push** en cada dispositivo. El servidor revisa las tareas cada minuto y avisa cuando vence una, aunque la app esté cerrada.

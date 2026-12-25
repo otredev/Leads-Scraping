@@ -4,11 +4,13 @@ import { MongoClient, type AnyBulkWriteOperation, type Db, type UpdateFilter } f
 import { applyLeadUpdate, mergeSettings, withDefaults, type CrmSettings, type LeadUpdate, type Task } from "@/core/crm";
 import { compareTasks } from "@/core/calendar";
 import { normalizeProject, type Client, type Project } from "@/core/clients";
-import { defineStorage, type Backup, type ImportSummary, type LeadStore } from "@/core/storage";
+import { defineStorage, type Backup, type ImportSummary, type LeadStore, type StoredFile } from "@/core/storage";
 import { dedupeLeads, leadDedupeKey, normalizeLead, normalizeSaved, pickLeadData, type Lead, type SavedLead } from "@/core/lead";
 import type { Search } from "@/core/search";
 import type { Expense } from "@/core/finance";
 import type { Referrer } from "@/core/referrals";
+import type { PortfolioProject } from "@/core/portfolio";
+import type { Review } from "@/core/reviews";
 import type { DocTemplate, Document } from "@/core/documents";
 import type { Message } from "@/core/messages";
 
@@ -130,6 +132,9 @@ const clientsCol = async () => (await db()).collection<Doc<Client>>("clients");
 const projectsCol = async () => (await db()).collection<Doc<Project>>("projects");
 const expensesCol = async () => (await db()).collection<Doc<Expense>>("expenses");
 const referrersCol = async () => (await db()).collection<Doc<Referrer>>("referrers");
+const reviewsCol = async () => (await db()).collection<Doc<Review>>("reviews");
+const portfolioCol = async () => (await db()).collection<Doc<PortfolioProject>>("portfolio");
+const filesCol = async () => (await db()).collection<Doc<StoredFile>>("files");
 const documentsCol = async () => (await db()).collection<Doc<Document>>("documents");
 const docTemplatesCol = async () => (await db()).collection<Doc<DocTemplate>>("doc_templates");
 const messagesCol = async () => (await db()).collection<Doc<Message>>("messages");
@@ -485,6 +490,66 @@ class MongoStore implements LeadStore {
     await (await referrersCol()).deleteOne({ _id: id });
   }
 
+  // ── Reseñas ──
+
+  async listReviews() {
+    const docs = await (await reviewsCol()).find().toArray();
+    return docs.map((d) => fromDoc<Review>(d)!);
+  }
+
+  async getReview(id: string) {
+    return fromDoc<Review>(await (await reviewsCol()).findOne({ _id: id }));
+  }
+
+  async putReview(review: Review) {
+    const { id, ...rest } = review;
+    await (await reviewsCol()).replaceOne({ _id: id }, clean(rest) as Doc<Review>, { upsert: true });
+  }
+
+  async deleteReview(id: string) {
+    await (await reviewsCol()).deleteOne({ _id: id });
+  }
+
+  // ── Portafolio de tu web ──
+
+  async listPortfolio() {
+    const docs = await (await portfolioCol()).find().toArray();
+    return docs.map((d) => fromDoc<PortfolioProject>(d)!);
+  }
+
+  async getPortfolioItem(id: string) {
+    return fromDoc<PortfolioProject>(await (await portfolioCol()).findOne({ _id: id }));
+  }
+
+  async putPortfolioItem(item: PortfolioProject) {
+    const { id, ...rest } = item;
+    await (await portfolioCol()).replaceOne({ _id: id }, clean(rest) as Doc<PortfolioProject>, { upsert: true });
+  }
+
+  async deletePortfolioItem(id: string) {
+    await (await portfolioCol()).deleteOne({ _id: id });
+  }
+
+  // ── Archivos ──
+
+  async listFiles() {
+    const docs = await (await filesCol()).find().toArray();
+    return docs.map((d) => fromDoc<StoredFile>(d)!);
+  }
+
+  async getFile(id: string) {
+    return fromDoc<StoredFile>(await (await filesCol()).findOne({ _id: id }));
+  }
+
+  async putFile(item: StoredFile) {
+    const { id, ...rest } = item;
+    await (await filesCol()).replaceOne({ _id: id }, clean(rest) as Doc<StoredFile>, { upsert: true });
+  }
+
+  async deleteFile(id: string) {
+    await (await filesCol()).deleteOne({ _id: id });
+  }
+
   async listExpenses() {
     const docs = await (await expensesCol()).find().sort({ date: -1 }).toArray();
     return docs.map((d) => fromDoc<Expense>(d)!);
@@ -604,6 +669,9 @@ class MongoStore implements LeadStore {
       docTemplates: await this.listDocTemplates(),
       messages: await this.listMessages(),
       referrers: await this.listReferrers(),
+      reviews: await this.listReviews(),
+      portfolio: await this.listPortfolio(),
+      files: await this.listFiles(),
     };
   }
 
@@ -657,6 +725,9 @@ class MongoStore implements LeadStore {
       [await docTemplatesCol(), backup.docTemplates ?? []],
       [await messagesCol(), backup.messages ?? []],
       [await referrersCol(), backup.referrers ?? []],
+      [await reviewsCol(), backup.reviews ?? []],
+      [await portfolioCol(), backup.portfolio ?? []],
+      [await filesCol(), backup.files ?? []],
     ] as const) {
       if (!list.length) continue;
       await (col as Awaited<ReturnType<typeof clientsCol>>).bulkWrite(

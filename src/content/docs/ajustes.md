@@ -42,7 +42,7 @@ Cada categoría tiene su propia dirección (por ejemplo `/ajustes?seccion=crm`),
 - Búsquedas, resultados y leads (incluida la papelera).
 - Clientes, proyectos y tareas.
 - Propuestas, contratos, facturas y plantillas, con su **numeración** e historial.
-- Gastos, mensajes con clientes, referidos y sus pagos.
+- Gastos, mensajes con clientes, referidos y sus pagos, reseñas y el portafolio de tu web con sus imágenes.
 - Ajustes: etapas, etiquetas, plantillas de mensaje y datos de tu negocio.
 
 **No incluye** tu usuario y contraseña, los secretos de `.env.local`, los dispositivos con notificaciones, los avisos de `/admin` ni el registro de aceptaciones y visitas que guarda el portal en Cloudflare.

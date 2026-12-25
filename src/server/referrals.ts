@@ -87,7 +87,7 @@ export async function referralSettings(): Promise<Required<Pick<ReferralSettings
 }
 
 /** Web de los enlaces: la de los referidos, la de tu marca o, si no hay, el portal (/r/CODIGO). */
-async function siteBase() {
+export async function siteBase() {
   const s = await getStore().getSettings();
   const site = s.referrals?.siteUrl || s.portal?.website;
   return site?.trim() || undefined;
